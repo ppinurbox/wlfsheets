@@ -1,0 +1,315 @@
+========================================
+           HASHCAT COMMANDS GUIDE
+========================================
+
+-----------------------------------------
+ATTACK MODES (-a)
+-----------------------------------------
+-a 0 = Dictionary/Wordlist attack
+-a 1 = Combinator attack (combines two wordlists)
+-a 3 = Mask/Brute-force attack
+-a 6 = Hybrid Wordlist + Mask
+-a 7 = Hybrid Mask + Wordlist
+-a 9 = Association attack (hashcat 6.2.4+, uses hints per hash)
+
+-----------------------------------------
+COMMON HASH TYPES (-m)
+-----------------------------------------
+-m 0     = MD5
+-m 100   = SHA1
+-m 500   = md5crypt (Linux $1$)
+-m 1000  = NTLM (Windows)
+-m 1400  = SHA2-256
+-m 1700  = SHA2-512
+-m 1800  = sha512crypt (Linux $6$ /etc/shadow)
+-m 2100  = Domain Cached Credentials 2 (DCC2/MSCASH2)
+-m 3200  = bcrypt ($2*$)
+-m 5500  = NetNTLMv1 / NetNTLMv1+ESS
+-m 5600  = NetNTLMv2
+-m 13100 = Kerberos 5 TGS-REP etype 23 (Kerberoasting)
+-m 18200 = Kerberos 5 AS-REP etype 23 (AS-REP Roasting)
+-m 22000 = WPA-PBKDF2-PMKID+EAPOL (WiFi)
+
+========================================
+           BASIC COMMANDS
+========================================
+
+-----------------------------------------
+1. DICTIONARY ATTACK ON MD5 HASHES
+-----------------------------------------
+Perform a basic dictionary attack on MD5 hashes.
+    #hashcat -a 0 -m 0 hashes.txt rockyou.txt
+
+WHEN TO USE:
+- First attempt at cracking unknown hashes
+- When you suspect weak/common passwords
+- Best starting point for most engagements
+
+WORKFLOW EXAMPLE:
+    1. Extract hashes from target: cat /etc/shadow | cut -d: -f2 > hashes.txt
+    2. Run dictionary attack: hashcat -a 0 -m 1800 hashes.txt rockyou.txt
+    3. Check results: hashcat hashes.txt --show
+
+-----------------------------------------
+2. BRUTE-FORCE WITH MASK ATTACK
+-----------------------------------------
+Brute-force a 6-digit PIN using a mask attack.
+    #hashcat -a 3 -m 0 hashes.txt ?d?d?d?d?d?d
+
+MASK CHARSETS:
+    ?l = lowercase (a-z)
+    ?u = uppercase (A-Z)
+    ?d = digits (0-9)
+    ?s = special characters (!@#$%^&* etc.)
+    ?a = all printable ASCII
+    ?b = all bytes (0x00-0xff)
+
+WHEN TO USE:
+- Known password patterns (e.g., company policy requires 8 chars + number)
+- PINs, numeric codes, predictable formats
+- When dictionary attacks fail
+
+WORKFLOW EXAMPLE - Cracking 8-char passwords with capital + lowercase + 2 digits:
+    #hashcat -a 3 -m 0 hashes.txt ?u?l?l?l?l?l?d?d
+    
+CUSTOM CHARSET EXAMPLE - Company uses format "Company" + 4 digits:
+    #hashcat -a 3 -m 0 hashes.txt Company?d?d?d?d
+
+-----------------------------------------
+3. NTLM HASH CRACKING (WINDOWS)
+-----------------------------------------
+Cracks NTLM hashes (common in Windows environments).
+    #hashcat -a 0 -m 1000 hashes.txt rockyou.txt
+
+WHEN TO USE:
+- After dumping SAM database with secretsdump.py or mimikatz
+- Post-exploitation in Active Directory environments
+- Pass-the-hash scenarios where you need plaintext
+
+WORKFLOW EXAMPLE - Post-compromise AD cracking:
+    1. Dump hashes: secretsdump.py domain/user:pass@DC_IP -just-dc-ntlm
+    2. Extract NTLM hashes to file
+    3. Crack: hashcat -a 0 -m 1000 ntlm_hashes.txt rockyou.txt -r rules/best64.rule
+    4. Use cracked passwords for lateral movement
+
+-----------------------------------------
+4. OUTPUT TO FILE
+-----------------------------------------
+Saves the cracked passwords to a specific file.
+    #hashcat -a 0 -m 0 hashes.txt rockyou.txt -o cracked.txt
+
+OUTPUT FORMATS (--outfile-format, comma-separated field IDs, hashcat 6.2.6+):
+    1 = hash
+    2 = plain
+    3 = hex_plain
+    4 = crack_pos
+    5 = timestamp absolute
+    6 = timestamp relative
+    Default: 1,2 (hash:plain)
+
+    NOTE: Older hashcat (<6.2.6) used bitmask values. If upgrading from
+          an older version, be aware the format numbering has changed.
+
+WORKFLOW EXAMPLE - Clean output for reporting:
+    #hashcat -a 0 -m 1000 hashes.txt rockyou.txt -o cracked.txt --outfile-format=2
+
+-----------------------------------------
+5. RULE-BASED ATTACKS
+-----------------------------------------
+Applies rules to a wordlist for more password combinations.
+    #hashcat -a 0 -m 0 hashes.txt rockyou.txt -r rules/best64.rule
+
+POPULAR RULES (in hashcat/rules/):
+    best64.rule      - Best 64 rules, fast and effective
+    rockyou-30000.rule - Aggressive, 30k transformations per word
+    d3ad0ne.rule     - Large comprehensive ruleset
+    toggles1.rule    - Case toggling variations
+    leetspeak.rule   - l33t substitutions
+
+WHEN TO USE:
+- After plain dictionary attack fails
+- When targeting users who modify common words (P@ssw0rd!, Summer2024!)
+- Significantly increases crack rate with minimal time cost
+
+WORKFLOW EXAMPLE - Escalating attack intensity:
+    1. Plain wordlist: hashcat -a 0 -m 0 hashes.txt rockyou.txt
+    2. Add best64 rules: hashcat -a 0 -m 0 hashes.txt rockyou.txt -r rules/best64.rule
+    3. Stack multiple rules: hashcat -a 0 -m 0 hashes.txt rockyou.txt -r rules/best64.rule -r rules/toggles1.rule
+
+========================================
+           UTILITY COMMANDS
+========================================
+
+-----------------------------------------
+6. SHOW CRACKED PASSWORDS
+-----------------------------------------
+Displays only the already cracked passwords from a hash file.
+    #hashcat hashes.txt --show
+
+WHEN TO USE:
+- Review results after cracking session
+- Generate reports
+- Verify specific hashes were cracked
+
+WITH HASH MODE (recommended):
+    #hashcat -m 1000 hashes.txt --show
+
+-----------------------------------------
+7. SHOW UNCRACKED HASHES
+-----------------------------------------
+Shows only the uncracked hashes from the hash file.
+    #hashcat hashes.txt --left
+
+WHEN TO USE:
+- Identify remaining targets
+- Export uncracked hashes for different attack strategy
+- Progress tracking in large hash sets
+
+WORKFLOW EXAMPLE:
+    #hashcat -m 0 hashes.txt --left > remaining_hashes.txt
+    #hashcat -a 3 -m 0 remaining_hashes.txt ?a?a?a?a?a?a?a?a
+
+-----------------------------------------
+8. SESSION MANAGEMENT
+-----------------------------------------
+Pauses and resumes cracking progress using sessions.
+    #hashcat -a 0 -m 0 hashes.txt rockyou.txt --session mycrack
+
+WHEN TO USE:
+- Long-running cracks that may need interruption
+- Running multiple concurrent cracking jobs
+- Resuming after system restart
+
+SESSION COMMANDS:
+    Start new session:   hashcat ... --session mycrack
+    Resume session:      hashcat --session mycrack --restore
+    Status in terminal:  Press 's' while hashcat is running
+
+WORKFLOW EXAMPLE - Overnight cracking:
+    1. Start: hashcat -a 0 -m 1000 hashes.txt rockyou.txt --session overnight
+    2. Checkpoint: Press 'c' (finishes current work unit, then stops)
+    3. Resume next day: hashcat --session overnight --restore
+
+-----------------------------------------
+9. STATUS DISPLAY
+-----------------------------------------
+Displays periodic status output during a cracking session.
+    #hashcat -a 0 -m 0 hashes.txt rockyou.txt --status --status-timer=30
+
+NOTE: --status is a LAUNCH-TIME flag, not a remote query. You cannot
+      check a running session from a separate terminal with --status.
+
+INTERACTIVE KEY BINDINGS (while hashcat is running):
+    s = Display current status
+    p = Pause cracking
+    r = Resume cracking
+    b = Bypass current attack (skip to next)
+    c = Checkpoint (finish current work unit, then stop gracefully)
+    q = Quit
+
+STATUS OUTPUT INCLUDES:
+- Progress percentage
+- Speed (H/s - hashes per second)
+- Time remaining estimate
+- Temperature monitoring
+
+-----------------------------------------
+10. OPTIMIZED KERNELS
+-----------------------------------------
+Enables optimized kernels for faster cracking speeds.
+    #hashcat -a 0 -m 0 hashes.txt rockyou.txt -O
+
+NOTE: Use -O (single dash, capital O), NOT --O
+
+LIMITATIONS WITH -O:
+- Maximum password length typically reduced to 31 characters (varies by hash type)
+- Some hash types may not support optimization
+
+WHEN TO USE:
+- When speed is priority over password length coverage
+- Most real-world passwords are under 31 chars anyway
+- Recommended for most engagements
+
+-----------------------------------------
+11. FORCE START
+-----------------------------------------
+Ignores warnings and forces the cracking process to start.
+    #hashcat -a 0 -m 0 hashes.txt rockyou.txt --force
+
+WHEN TO USE:
+- Testing environments with unsupported drivers
+- Virtual machines without proper GPU passthrough
+- Development/learning purposes
+
+WARNING: Do NOT use --force in production. It bypasses safety checks 
+and may cause incorrect results or hardware issues.
+
+========================================
+        ADVANCED WORKFLOWS
+========================================
+
+-----------------------------------------
+WORKFLOW 1: COMPLETE PASSWORD AUDIT
+-----------------------------------------
+Systematic approach for thorough password cracking:
+
+    # Step 1: Quick wins with dictionary
+    hashcat -a 0 -m 1000 hashes.txt rockyou.txt -O --session audit1
+    
+    # Step 2: Dictionary with rules
+    hashcat -a 0 -m 1000 hashes.txt rockyou.txt -r rules/best64.rule -O --session audit2
+    
+    # Step 3: Common patterns (8 char, ends with numbers)
+    hashcat -a 3 -m 1000 hashes.txt ?u?l?l?l?l?l?d?d -O --session audit3
+    
+    # Step 4: Check remaining
+    hashcat -m 1000 hashes.txt --left > stubborn.txt
+
+-----------------------------------------
+WORKFLOW 2: KERBEROASTING
+-----------------------------------------
+Cracking Kerberos TGS tickets from AD:
+
+    # Extract TGS tickets with Impacket
+    GetUserSPNs.py domain/user:pass -dc-ip DC_IP -request -outputfile tgs.txt
+    
+    # Crack with hashcat (mode 13100)
+    hashcat -a 0 -m 13100 tgs.txt rockyou.txt -r rules/best64.rule -O
+    
+    # Check results
+    hashcat -m 13100 tgs.txt --show
+
+-----------------------------------------
+WORKFLOW 3: WIFI CRACKING (WPA2)
+-----------------------------------------
+    # Capture handshake with hcxdumptool or airodump-ng
+    # Convert to hashcat format with hcxpcapngtool
+    
+    hcxpcapngtool -o hash.22000 capture.pcapng
+    hashcat -a 0 -m 22000 hash.22000 rockyou.txt
+    
+    # Try common WiFi patterns (8 digits)
+    hashcat -a 3 -m 22000 hash.22000 ?d?d?d?d?d?d?d?d
+
+-----------------------------------------
+WORKFLOW 4: LINUX SHADOW FILE
+-----------------------------------------
+    # Mode 1800 for sha512crypt ($6$)
+    hashcat -a 0 -m 1800 shadow_hashes.txt rockyou.txt -O
+    
+    # Mode 500 for md5crypt ($1$)
+    hashcat -a 0 -m 500 shadow_hashes.txt rockyou.txt -O
+
+========================================
+        PERFORMANCE TIPS
+========================================
+
+1. Always use -O for optimized kernels (unless passwords >31 chars expected)
+2. Use -w to set workload profile for GPU utilization:
+       -w 1 = Low (desktop use, minimal lag)
+       -w 2 = Default
+       -w 3 = High (may cause desktop lag)
+       -w 4 = Nightmare (headless servers only, system unresponsive)
+3. Monitor temperature with --hwmon-temp-abort=90
+4. Benchmark your system: hashcat -b
+5. Use --status --status-timer=60 for periodic progress output on long jobs

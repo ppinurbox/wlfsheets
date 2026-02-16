@@ -1,0 +1,936 @@
+========================================
+     COMMON PORTS SECURITY GUIDE
+   Testing, Vulnerabilities & Protection
+========================================
+
+========================================
+         FILE TRANSFER SERVICES
+========================================
+
+-----------------------------------------
+PORT 21 - FTP (File Transfer Protocol)
+-----------------------------------------
+DESCRIPTION:
+    File Transfer. Port 21 is for commands, Port 20 is for data.
+    Credentials sent in cleartext by default.
+
+COMMON VULNERABILITIES:
+    - Anonymous login enabled
+    - Cleartext credential transmission
+    - Directory traversal attacks
+    - Vulnerable FTP server versions (vsftpd 2.3.4 backdoor)
+    - Bounce attacks
+    - Brute force attacks
+
+TESTING WORKFLOW:
+    # Banner grab and version detection
+    nmap -sV -p 21 <target>
+    nc -nv <target> 21
+    
+    # Check for anonymous login
+    ftp <target>
+    Username: anonymous
+    Password: anonymous@
+    
+    # Nmap scripts
+    nmap -p 21 --script=ftp-anon,ftp-bounce,ftp-vuln* <target>
+    
+    # Brute force
+    hydra -L users.txt -P passwords.txt ftp://<target>
+    medusa -h <target> -U users.txt -P passwords.txt -M ftp
+    
+    # Metasploit
+    use auxiliary/scanner/ftp/ftp_version
+    use auxiliary/scanner/ftp/anonymous
+    use exploit/unix/ftp/vsftpd_234_backdoor
+
+PROTECTION:
+    - Disable anonymous access
+    - Use SFTP (port 22) or FTPS (port 990) instead
+    - Implement strong password policies
+    - Restrict FTP to specific IP ranges
+    - Keep FTP server software updated
+    - Use chroot jails to limit directory access
+    - Monitor logs for failed login attempts
+
+-----------------------------------------
+PORT 22 - SSH (Secure Shell)
+-----------------------------------------
+DESCRIPTION:
+    Secure Remote Access. Encrypted replacement for Telnet.
+    Also used for SFTP and SCP file transfers.
+
+COMMON VULNERABILITIES:
+    - Weak/default credentials
+    - Outdated SSH versions (SSHv1)
+    - Weak algorithms/ciphers
+    - Key-based auth misconfigurations
+    - Username enumeration (CVE-2018-15473)
+
+TESTING WORKFLOW:
+    # Banner grab and version
+    nmap -sV -p 22 <target>
+    nc -nv <target> 22
+    ssh -v <target>
+    
+    # Check supported algorithms
+    nmap -p 22 --script=ssh2-enum-algos <target>
+    ssh-audit <target>
+    
+    # Username enumeration
+    use auxiliary/scanner/ssh/ssh_enumusers
+    
+    # Brute force
+    hydra -L users.txt -P passwords.txt ssh://<target>
+    ncrack -p 22 --user root -P passwords.txt <target>
+    
+    # Metasploit
+    use auxiliary/scanner/ssh/ssh_version
+    use auxiliary/scanner/ssh/ssh_login
+
+PROTECTION:
+    - Disable password authentication, use SSH keys only
+    - Disable root login (PermitRootLogin no)
+    - Ensure SSHv1 is disabled (modern OpenSSH 7.4+ only supports SSHv2)
+    - Change default port (security through obscurity, limited)
+    - Implement fail2ban for brute force protection
+    - Use strong ciphers only
+    - Restrict SSH access by IP (AllowUsers, firewall)
+    - Enable 2FA with Google Authenticator PAM
+
+-----------------------------------------
+PORT 23 - TELNET
+-----------------------------------------
+DESCRIPTION:
+    Unencrypted Remote Access. Transmits all data including
+    passwords in cleartext. DEPRECATED - use SSH instead.
+
+COMMON VULNERABILITIES:
+    - All traffic unencrypted (credential sniffing)
+    - Brute force attacks
+    - Man-in-the-middle attacks
+    - Default/weak credentials on network devices
+
+TESTING WORKFLOW:
+    # Banner grab
+    nmap -sV -p 23 <target>
+    nc -nv <target> 23
+    telnet <target>
+    
+    # Brute force
+    hydra -L users.txt -P passwords.txt telnet://<target>
+    nmap -p 23 --script=telnet-brute <target>
+    
+    # Nmap scripts
+    nmap -p 23 --script=telnet-encryption,telnet-ntlm-info <target>
+    
+    # Sniff credentials (on same network)
+    wireshark filter: telnet && ip.addr == <target>
+
+PROTECTION:
+    - DISABLE TELNET ENTIRELY
+    - Replace with SSH on all devices
+    - If must use: restrict to management VLAN only
+    - Use VPN for remote access to legacy devices
+    - Monitor for unauthorized Telnet connections
+
+========================================
+         EMAIL SERVICES
+========================================
+
+-----------------------------------------
+PORT 25 - SMTP (Simple Mail Transfer Protocol)
+-----------------------------------------
+DESCRIPTION:
+    Sending Email. Server-to-server email transfer.
+    Also ports 465 (SMTPS) and 587 (submission).
+
+COMMON VULNERABILITIES:
+    - Open relay (allows spam sending)
+    - User enumeration (VRFY, EXPN, RCPT TO)
+    - Email spoofing (missing SPF/DKIM/DMARC)
+    - Cleartext authentication
+
+TESTING WORKFLOW:
+    # Banner grab
+    nmap -sV -p 25 <target>
+    nc -nv <target> 25
+    
+    # Open relay check
+    nmap -p 25 --script=smtp-open-relay <target>
+    
+    # User enumeration
+    smtp-user-enum -M VRFY -U users.txt -t <target>
+    nmap -p 25 --script=smtp-enum-users <target>
+    
+    # Manual enumeration
+    telnet <target> 25
+    HELO test.com
+    VRFY admin
+    VRFY root
+    
+    # Nmap scripts
+    nmap -p 25 --script=smtp-commands,smtp-vuln* <target>
+    
+    # Send test email (check spoofing)
+    swaks --to victim@target.com --from ceo@target.com --server <target>
+
+PROTECTION:
+    - Disable open relay
+    - Disable VRFY and EXPN commands
+    - Implement SPF, DKIM, and DMARC records
+    - Require authentication for sending (SMTP AUTH)
+    - Use TLS encryption (STARTTLS)
+    - Rate limit connections
+    - Implement spam filtering
+
+-----------------------------------------
+PORT 110 - POP3 (Post Office Protocol v3)
+-----------------------------------------
+DESCRIPTION:
+    Receiving Email. Downloads emails from server to client.
+    Removes emails from server after download.
+
+COMMON VULNERABILITIES:
+    - Cleartext credential transmission
+    - Brute force attacks
+    - Buffer overflow in older implementations
+
+TESTING WORKFLOW:
+    # Banner grab
+    nmap -sV -p 110 <target>
+    nc -nv <target> 110
+    
+    # Brute force
+    hydra -L users.txt -P passwords.txt pop3://<target>
+    
+    # Manual login
+    telnet <target> 110
+    USER admin
+    PASS password
+    LIST
+    RETR 1
+
+PROTECTION:
+    - Use POP3S (port 995) with SSL/TLS
+    - Implement strong password policies
+    - Enable account lockout after failed attempts
+    - Monitor for brute force attempts
+
+-----------------------------------------
+PORT 143 - IMAP (Internet Message Access Protocol)
+-----------------------------------------
+DESCRIPTION:
+    Receiving Emails. Manages emails directly on the server.
+    Emails stay on server, synced across devices.
+
+COMMON VULNERABILITIES:
+    - Cleartext credential transmission
+    - Brute force attacks
+    - Information disclosure
+
+TESTING WORKFLOW:
+    # Banner grab
+    nmap -sV -p 143 <target>
+    
+    # Brute force
+    hydra -L users.txt -P passwords.txt imap://<target>
+    
+    # Nmap scripts
+    nmap -p 143 --script=imap-capabilities,imap-brute <target>
+
+PROTECTION:
+    - Use IMAPS (port 993) with SSL/TLS
+    - Implement strong password policies
+    - Enable 2FA where possible
+    - Monitor for brute force attempts
+
+-----------------------------------------
+PORT 993 - IMAPS / PORT 995 - POP3S
+-----------------------------------------
+DESCRIPTION:
+    Secure email protocols encrypted with SSL/TLS.
+
+TESTING WORKFLOW:
+    # Check SSL/TLS configuration
+    nmap -p 993,995 --script=ssl-enum-ciphers <target>
+    sslyze <target>:993
+    testssl.sh <target>:993
+
+PROTECTION:
+    - Use TLS 1.2+ only (disable SSLv3, TLS 1.0/1.1)
+    - Use strong cipher suites
+    - Implement certificate validation
+    - Regular certificate rotation
+
+========================================
+         WEB SERVICES
+========================================
+
+-----------------------------------------
+PORT 80 - HTTP (Hypertext Transfer Protocol)
+-----------------------------------------
+DESCRIPTION:
+    Standard Web Traffic. Unencrypted websites.
+    All data including passwords sent in cleartext.
+
+COMMON VULNERABILITIES:
+    - SQL Injection (SQLi)
+    - Cross-Site Scripting (XSS)
+    - Cross-Site Request Forgery (CSRF)
+    - Local/Remote File Inclusion (LFI/RFI)
+    - Directory traversal
+    - Server misconfigurations
+    - Outdated CMS/frameworks
+    - Information disclosure (server banners, error pages)
+
+TESTING WORKFLOW:
+    # Reconnaissance
+    nmap -sV -p 80 <target>
+    whatweb <target>
+    curl -I http://<target>
+    
+    # Directory enumeration
+    gobuster dir -u http://<target> -w /usr/share/wordlists/dirb/common.txt
+    feroxbuster -u http://<target> -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt
+    dirsearch -u http://<target>
+    
+    # Vulnerability scanning
+    nikto -h http://<target>
+    wpscan --url http://<target> (WordPress)
+    nuclei -u http://<target>
+    
+    # Manual testing
+    burpsuite                      # Intercept and modify requests
+    sqlmap -u "http://<target>/page?id=1"
+    
+    # Subdomain enumeration
+    subfinder -d <domain>
+    amass enum -d <domain>
+
+PROTECTION:
+    - Redirect all HTTP to HTTPS
+    - Implement Web Application Firewall (WAF)
+    - Input validation and output encoding
+    - Use parameterized queries (prevent SQLi)
+    - Implement Content Security Policy (CSP)
+    - Keep CMS/frameworks updated
+    - Remove server version banners
+    - Disable directory listing
+    - Implement rate limiting
+
+-----------------------------------------
+PORT 443 - HTTPS (HTTP Secure)
+-----------------------------------------
+DESCRIPTION:
+    Secure Web Traffic. Encrypted with SSL/TLS.
+
+COMMON VULNERABILITIES:
+    - All HTTP vulnerabilities still apply
+    - Weak SSL/TLS configurations
+    - Expired/invalid certificates
+    - Mixed content issues
+    - HSTS not implemented
+    - Heartbleed, POODLE, BEAST (older systems)
+
+TESTING WORKFLOW:
+    # SSL/TLS analysis
+    nmap -p 443 --script=ssl-enum-ciphers,ssl-cert <target>
+    sslyze <target>:443
+    testssl.sh <target>
+    
+    # Check certificate
+    openssl s_client -connect <target>:443
+    
+    # Web testing (same as HTTP)
+    nikto -h https://<target>
+    gobuster dir -u https://<target> -w wordlist.txt -k
+
+PROTECTION:
+    - Use TLS 1.2+ only
+    - Implement HSTS (HTTP Strict Transport Security)
+    - Use strong cipher suites (disable RC4, 3DES)
+    - Enable Perfect Forward Secrecy (PFS)
+    - Implement certificate pinning for apps
+    - Regular certificate renewal
+    - All HTTP protections apply
+
+-----------------------------------------
+PORT 8080 - HTTP-Alt (Alternative HTTP)
+-----------------------------------------
+DESCRIPTION:
+    Used as a proxy port, development servers, or when 80 is occupied.
+    Common for Tomcat, Jenkins, web proxies.
+
+COMMON VULNERABILITIES:
+    - Same as HTTP/80
+    - Often less secured than production port 80
+    - Default admin credentials (Jenkins, Tomcat)
+    - Exposed management interfaces
+
+TESTING WORKFLOW:
+    # Same as HTTP + check for management interfaces
+    nmap -sV -p 8080 <target>
+    
+    # Tomcat specific
+    nmap -p 8080 --script=http-tomcat-manager-brute <target>
+    
+    # Default credentials
+    admin:admin, tomcat:tomcat, admin:password
+
+PROTECTION:
+    - Restrict access to internal networks
+    - Remove default credentials
+    - Disable unused management interfaces
+    - Apply same protections as port 80/443
+
+========================================
+         DNS SERVICES
+========================================
+
+-----------------------------------------
+PORT 53 - DNS (Domain Name System)
+-----------------------------------------
+DESCRIPTION:
+    Name Resolution. Translates domain names to IP addresses.
+    Uses UDP for queries, TCP for zone transfers.
+
+COMMON VULNERABILITIES:
+    - Zone transfer enabled (AXFR)
+    - DNS cache poisoning
+    - DNS amplification attacks (DDoS)
+    - Subdomain takeover
+    - Information disclosure
+
+TESTING WORKFLOW:
+    # DNS enumeration
+    nslookup <domain>
+    dig <domain> ANY
+    dig @<dns_server> <domain>
+    
+    # Zone transfer attempt
+    dig @<dns_server> <domain> AXFR
+    dnsrecon -d <domain> -t axfr
+    nmap -p 53 --script=dns-zone-transfer --script-args dns-zone-transfer.domain=<domain> <target>
+    
+    # DNS enumeration
+    dnsrecon -d <domain> -t std
+    dnsenum <domain>
+    fierce --domain <domain>
+    
+    # Subdomain enumeration
+    subfinder -d <domain>
+    amass enum -d <domain>
+    gobuster dns -d <domain> -w subdomains.txt
+
+PROTECTION:
+    - Disable zone transfers to untrusted IPs
+    - Implement DNSSEC
+    - Use split-horizon DNS (separate internal/external)
+    - Rate limit DNS queries
+    - Monitor for DNSexfiltration
+    - Keep DNS software updated
+    - Disable recursion for external DNS servers
+
+========================================
+         DIRECTORY SERVICES
+========================================
+
+-----------------------------------------
+PORT 389 - LDAP (Lightweight Directory Access Protocol)
+-----------------------------------------
+DESCRIPTION:
+    Directory Services. Authentication and directory queries.
+    Common in Active Directory environments.
+
+COMMON VULNERABILITIES:
+    - Anonymous bind enabled
+    - LDAP injection
+    - Cleartext credential transmission
+    - Information disclosure (user enumeration)
+    - Pass-back attacks
+
+TESTING WORKFLOW:
+    # Check for anonymous bind
+    ldapsearch -x -H ldap://<target> -b "dc=domain,dc=com"
+    nmap -p 389 --script=ldap-rootdse,ldap-search <target>
+    
+    # Enumerate users
+    ldapsearch -x -H ldap://<target> -b "dc=domain,dc=com" "(objectClass=user)"
+    
+    # With credentials
+    ldapsearch -x -H ldap://<target> -D "cn=admin,dc=domain,dc=com" -w password
+    
+    # LDAP enumeration tools
+    ldapdomaindump -u 'domain\user' -p 'password' <target>
+    
+    # Metasploit
+    use auxiliary/gather/ldap_query
+
+PROTECTION:
+    - Disable anonymous bind
+    - Use LDAPS (port 636) with SSL/TLS
+    - Implement proper access controls
+    - Input validation (prevent LDAP injection)
+    - Monitor for enumeration attempts
+    - Require authentication for all queries
+
+-----------------------------------------
+PORT 636 - LDAPS (LDAP Secure)
+-----------------------------------------
+DESCRIPTION:
+    LDAP encrypted with SSL/TLS.
+
+TESTING WORKFLOW:
+    ldapsearch -x -H ldaps://<target> -b "dc=domain,dc=com"
+    nmap -p 636 --script=ssl-enum-ciphers <target>
+
+PROTECTION:
+    - Use TLS 1.2+
+    - All LDAP protections apply
+
+========================================
+         WINDOWS SERVICES
+========================================
+
+-----------------------------------------
+PORT 445 - SMB (Server Message Block)
+-----------------------------------------
+DESCRIPTION:
+    Windows File Sharing. Shares files, printers, named pipes.
+    Critical for Windows networking and Active Directory.
+
+COMMON VULNERABILITIES:
+    - EternalBlue (MS17-010) - Critical!
+    - Null session enumeration
+    - SMB signing disabled
+    - Weak passwords
+    - Sensitive files in shares
+    - PrintNightmare (CVE-2021-34527)
+
+TESTING WORKFLOW:
+    # Version detection
+    nmap -sV -p 445 <target>
+    nmap -p 445 --script=smb-os-discovery <target>
+    
+    # Vulnerability scan
+    nmap -p 445 --script=smb-vuln* <target>
+    
+    # Null session/anonymous access
+    smbclient -L //<target> -N
+    rpcclient -U "" -N <target>
+    enum4linux -a <target>
+    enum4linux-ng -A <target>              # Modern Python rewrite
+    
+    # List shares
+    smbmap -H <target>
+    smbmap -H <target> -u 'user' -p 'password'
+    nxc smb <target> --shares              # NetExec (successor to CrackMapExec)
+    
+    # Enumerate users
+    nxc smb <target> --users
+    
+    # EternalBlue check
+    nmap -p 445 --script=smb-vuln-ms17-010 <target>
+    
+    # Brute force
+    nxc smb <target> -u users.txt -p passwords.txt
+    hydra -L users.txt -P passwords.txt smb://<target>
+    
+    # Metasploit
+    use auxiliary/scanner/smb/smb_version
+    use auxiliary/scanner/smb/smb_ms17_010
+    use exploit/windows/smb/ms17_010_eternalblue
+
+PROTECTION:
+    - Apply MS17-010 and all security patches
+    - Disable SMBv1 (use SMBv3)
+    - Enable SMB signing
+    - Disable null sessions
+    - Use strong passwords
+    - Restrict SMB to internal networks (block port 445 at firewall)
+    - Audit share permissions regularly
+    - Monitor for lateral movement
+
+-----------------------------------------
+PORT 135 - MS-RPC (Microsoft RPC)
+-----------------------------------------
+DESCRIPTION:
+    Microsoft Remote Procedure Call endpoint mapper.
+    Maps RPC services to dynamic ports.
+
+COMMON VULNERABILITIES:
+    - Information disclosure
+    - RPC vulnerabilities
+    - Used for lateral movement
+
+TESTING WORKFLOW:
+    nmap -sV -p 135 <target>
+    
+    # Enumerate RPC endpoints (Impacket)
+    rpcdump.py <target>
+    
+    # Network interface enumeration via OXID resolver
+    IOXIDResolver.py -t <target>
+
+PROTECTION:
+    - Block at perimeter firewall
+    - Restrict to internal networks
+    - Keep systems patched
+
+-----------------------------------------
+PORT 139 - NetBIOS Session Service
+-----------------------------------------
+DESCRIPTION:
+    Legacy Windows networking. Used with SMB over NetBIOS.
+
+TESTING WORKFLOW:
+    nbtscan <target>
+    nmblookup -A <target>
+    nmap -p 139 --script=nbstat <target>
+
+PROTECTION:
+    - Disable NetBIOS if not required
+    - Block at perimeter firewall
+    - Use DNS for name resolution instead
+
+-----------------------------------------
+PORT 3389 - RDP (Remote Desktop Protocol)
+-----------------------------------------
+DESCRIPTION:
+    Remote Desktop. GUI access to Windows systems.
+
+COMMON VULNERABILITIES:
+    - BlueKeep (CVE-2019-0708) - Critical!
+    - Brute force attacks
+    - Weak NLA configurations
+    - Man-in-the-middle attacks
+    - Credential theft
+
+TESTING WORKFLOW:
+    # Version detection
+    nmap -sV -p 3389 <target>
+    
+    # MS12-020 (CVE-2012-0002) and info gathering
+    nmap -p 3389 --script=rdp-vuln-ms12-020,rdp-ntlm-info <target>
+    
+    # BlueKeep (CVE-2019-0708) check
+    use auxiliary/scanner/rdp/cve_2019_0708_bluekeep
+    
+    # Brute force
+    hydra -L users.txt -P passwords.txt rdp://<target>
+    crowbar -b rdp -s <target>/32 -u admin -C passwords.txt
+    
+    # Connect for testing
+    xfreerdp /v:<target> /u:admin /p:password
+    rdesktop <target>
+
+PROTECTION:
+    - Apply BlueKeep and all RDP patches
+    - Enable Network Level Authentication (NLA)
+    - Use strong passwords
+    - Implement account lockout
+    - Change default port (limited protection)
+    - Restrict RDP access by IP
+    - Use VPN for external access
+    - Enable RDP logging and monitoring
+    - Consider using Remote Desktop Gateway
+
+========================================
+         DATABASE SERVICES
+========================================
+
+-----------------------------------------
+PORT 3306 - MySQL
+-----------------------------------------
+DESCRIPTION:
+    Default port for MySQL database access.
+
+COMMON VULNERABILITIES:
+    - Default/weak credentials (root with no password!)
+    - Remote root login enabled
+    - SQL injection via applications
+    - Privilege escalation
+    - UDF exploitation
+
+TESTING WORKFLOW:
+    # Version detection
+    nmap -sV -p 3306 <target>
+    nmap -p 3306 --script=mysql-info <target>
+    
+    # Check for no password
+    mysql -h <target> -u root
+    
+    # Brute force
+    hydra -L users.txt -P passwords.txt mysql://<target>
+    nmap -p 3306 --script=mysql-brute <target>
+    
+    # Enumerate databases (if authenticated)
+    mysql -h <target> -u user -p
+    SHOW DATABASES;
+    SELECT user,host,authentication_string FROM mysql.user;
+    
+    # Metasploit
+    use auxiliary/scanner/mysql/mysql_login
+    use auxiliary/scanner/mysql/mysql_version
+    use exploit/multi/mysql/mysql_udf_payload
+
+PROTECTION:
+    - Set strong root password
+    - Disable remote root login
+    - Remove anonymous users
+    - Use unique user accounts per application
+    - Restrict access by IP (bind-address)
+    - Keep MySQL updated
+    - Run mysql_secure_installation
+    - Enable query logging
+    - Use SSL/TLS for connections
+
+-----------------------------------------
+PORT 5432 - PostgreSQL
+-----------------------------------------
+DESCRIPTION:
+    Default port for PostgreSQL database access.
+
+COMMON VULNERABILITIES:
+    - Common misconfigured credentials (postgres user with weak/guessable password)
+    - Trust authentication misconfiguration (pg_hba.conf)
+    - SQL injection
+    - Privilege escalation
+
+TESTING WORKFLOW:
+    # Version detection
+    nmap -sV -p 5432 <target>
+    
+    # Brute force
+    hydra -L users.txt -P passwords.txt postgres://<target>
+    
+    # Connect (if credentials found)
+    psql -h <target> -U postgres
+    \l                              # List databases
+    \du                             # List users
+    
+    # Metasploit
+    use auxiliary/scanner/postgres/postgres_login
+
+PROTECTION:
+    - Change default postgres password
+    - Use md5 or scram-sha-256 authentication (not trust)
+    - Restrict access in pg_hba.conf
+    - Disable remote connections if not needed
+    - Use SSL/TLS for connections
+    - Regular security updates
+
+-----------------------------------------
+PORT 1433 - Microsoft SQL Server
+-----------------------------------------
+DESCRIPTION:
+    Default port for Microsoft SQL Server.
+
+COMMON VULNERABILITIES:
+    - Default SA credentials
+    - xp_cmdshell enabled
+    - SQL injection
+    - Privilege escalation
+
+TESTING WORKFLOW:
+    # Version detection
+    nmap -sV -p 1433 <target>
+    nmap -p 1433 --script=ms-sql-info <target>
+    
+    # Brute force
+    hydra -L users.txt -P passwords.txt mssql://<target>
+    nmap -p 1433 --script=ms-sql-brute <target>
+    
+    # Execute commands (if xp_cmdshell enabled)
+    nmap -p 1433 --script=ms-sql-xp-cmdshell --script-args="mssql.username=sa,mssql.password=password" <target>
+    
+    # Metasploit
+    use auxiliary/scanner/mssql/mssql_login
+    use exploit/windows/mssql/mssql_payload
+
+PROTECTION:
+    - Disable SA account or use strong password
+    - Disable xp_cmdshell
+    - Use Windows Authentication mode
+    - Restrict access by IP
+    - Keep SQL Server patched
+    - Enable auditing
+
+========================================
+         NETWORK SERVICES
+========================================
+
+-----------------------------------------
+PORT 161/162 - SNMP (Simple Network Management Protocol)
+-----------------------------------------
+DESCRIPTION:
+    Network Device Management. Monitoring and configuration.
+    Port 161 (queries), Port 162 (traps).
+
+COMMON VULNERABILITIES:
+    - Default community strings (public, private)
+    - SNMPv1/v2c cleartext (no encryption)
+    - Information disclosure (entire network config)
+    - Write access with default strings
+
+TESTING WORKFLOW:
+    # Check for default community strings
+    nmap -sU -p 161 --script=snmp-brute <target>
+    onesixtyone -c /usr/share/seclists/Discovery/SNMP/common-snmp-community-strings.txt <target>
+    
+    # Enumerate with community string
+    snmpwalk -v2c -c public <target>
+    snmp-check <target>
+    
+    # Extract specific info
+    snmpwalk -v2c -c public <target> 1.3.6.1.2.1.1       # System info
+    snmpwalk -v2c -c public <target> 1.3.6.1.4.1.77.1.2.25  # Windows users
+    
+    # Metasploit
+    use auxiliary/scanner/snmp/snmp_enum
+    use auxiliary/scanner/snmp/snmp_enumusers
+
+PROTECTION:
+    - Use SNMPv3 with authentication and encryption
+    - Change default community strings
+    - Use complex community strings
+    - Restrict SNMP to management network
+    - Disable SNMP if not needed
+    - Use read-only access where possible
+
+-----------------------------------------
+PORT 123 - NTP (Network Time Protocol)
+-----------------------------------------
+DESCRIPTION:
+    Time Synchronization. Syncs clocks across network.
+
+COMMON VULNERABILITIES:
+    - NTP amplification attacks (DDoS)
+    - Time-based attack vectors
+    - Monlist command (reflection attacks)
+
+TESTING WORKFLOW:
+    nmap -sU -p 123 <target>
+    ntpq -p <target>
+    nmap -sU -p 123 --script=ntp-info,ntp-monlist <target>
+
+PROTECTION:
+    - Disable monlist command
+    - Restrict NTP to trusted sources
+    - Use NTP authentication
+    - Rate limit responses
+    - Keep NTP software updated
+
+-----------------------------------------
+PORT 514 - Syslog
+-----------------------------------------
+DESCRIPTION:
+    Log Collection. Centralized logging from network devices.
+
+COMMON VULNERABILITIES:
+    - Cleartext log transmission (sensitive data exposure)
+    - Log injection attacks
+    - DoS through log flooding
+
+TESTING WORKFLOW:
+    nmap -sU -p 514 <target>
+    # Check if accepting logs
+    echo "<14>Test message" | nc -u <target> 514
+
+PROTECTION:
+    - Use encrypted syslog (TLS)
+    - Restrict to trusted sources
+    - Implement log validation
+    - Monitor for log injection
+    - Use separate management network
+
+========================================
+         KERBEROS & AD SERVICES
+========================================
+
+-----------------------------------------
+PORT 88 - KERBEROS
+-----------------------------------------
+DESCRIPTION:
+    Authentication protocol for Active Directory.
+
+COMMON VULNERABILITIES:
+    - AS-REP Roasting (accounts without pre-auth)
+    - Kerberoasting (service account tickets)
+    - Golden/Silver ticket attacks
+    - Pass-the-ticket
+
+TESTING WORKFLOW:
+    # Check for AS-REP Roastable accounts (no creds needed)
+    GetNPUsers.py domain/ -usersfile users.txt -dc-ip <DC_IP> -no-pass
+    
+    # Kerberoasting (requires valid credentials)
+    GetUserSPNs.py domain/user:pass -dc-ip <DC_IP> -request
+    
+    # User enumeration
+    nmap -p 88 --script=krb5-enum-users --script-args krb5-enum-users.realm=<domain> <target>
+    kerbrute userenum -d <domain> --dc <DC_IP> users.txt
+
+PROTECTION:
+    - Require Kerberos pre-authentication
+    - Use strong service account passwords
+    - Implement AES encryption
+    - Regular password rotation for service accounts
+    - Monitor for abnormal ticket requests
+
+========================================
+       QUICK REFERENCE TABLE
+========================================
+
+PORT    SERVICE     SECURE ALT   PRIORITY  COMMON ATTACK
+----    -------     ----------   --------  -------------
+21      FTP         SFTP(22)     HIGH      Anonymous/Brute
+22      SSH         -            MEDIUM    Brute force
+23      Telnet      SSH(22)      CRITICAL  Credential sniff
+25      SMTP        SMTPS(465)   HIGH      Open relay/Enum
+53      DNS         -            HIGH      Zone transfer
+80      HTTP        HTTPS(443)   HIGH      SQLi/XSS/LFI
+88      Kerberos    -            HIGH      Roasting attacks
+110     POP3        POP3S(995)   MEDIUM    Brute force
+123     NTP         -            LOW       Amplification
+135     MS-RPC      -            MEDIUM    Enumeration
+139     NetBIOS     -            MEDIUM    Enumeration
+143     IMAP        IMAPS(993)   MEDIUM    Brute force
+161     SNMP        SNMPv3       HIGH      Default strings
+389     LDAP        LDAPS(636)   HIGH      Anonymous bind
+443     HTTPS       -            HIGH      SQLi/XSS/SSL
+445     SMB         -            CRITICAL  EternalBlue/Enum
+514     Syslog      TLS Syslog   MEDIUM    Log injection
+993     IMAPS       -            LOW       SSL/TLS config
+995     POP3S       -            LOW       SSL/TLS config
+1433    MSSQL       -            HIGH      Default creds
+3306    MySQL       -            HIGH      Default creds
+3389    RDP         -            CRITICAL  BlueKeep/Brute
+5432    PostgreSQL  -            HIGH      Default creds
+8080    HTTP-Alt    -            HIGH      Same as HTTP
+
+========================================
+       SCANNING WORKFLOW
+========================================
+
+STEP 1: Port Discovery
+    nmap -sS -p- -T4 <target> -oN ports.txt
+    masscan -p1-65535 <target> --rate=1000
+
+STEP 2: Service Detection
+    nmap -sV -sC -p <ports> <target> -oN services.txt
+
+STEP 3: Vulnerability Scanning
+    nmap --script=vuln -p <ports> <target>
+    nikto -h http://<target>
+    nuclei -u http://<target>
+
+STEP 4: Manual Testing
+    Based on discovered services, use specific testing workflows above
+
+RESOURCES:
+    HackTricks: https://book.hacktricks.xyz/
+    OWASP: https://owasp.org/
+    PayloadsAllTheThings: https://github.com/swisskyrepo/PayloadsAllTheThings
+

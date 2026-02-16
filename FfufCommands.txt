@@ -1,0 +1,343 @@
+================================================================================
+                              FFUF FUZZING COMMANDS
+================================================================================
+
+Ffuf (Fuzz Faster U Fool) is a fast web fuzzer written in Go, used for 
+directory/file discovery, parameter fuzzing, virtual host enumeration, and more.
+
+--------------------------------------------------------------------------------
+1. BASIC DIRECTORY/FILE FUZZING
+--------------------------------------------------------------------------------
+    ffuf -u http://target.com/FUZZ -w /usr/share/wordlists/dirb/common.txt
+
+    *Discovers hidden directories and files by replacing FUZZ with wordlist entries
+
+WHEN TO USE:
+    - Initial reconnaissance to map web application structure
+    - Finding admin panels, backup files, configuration files
+    - Discovering API endpoints
+
+WORKFLOW:
+    1. Start with a common wordlist for quick wins:
+       ffuf -u http://target.com/FUZZ -w /usr/share/wordlists/dirb/common.txt
+    2. Add file extensions for more thorough scanning:
+       ffuf -u http://target.com/FUZZ -w wordlist.txt -e .php,.html,.txt,.bak,.old
+    3. Filter noise and save results:
+       ffuf -u http://target.com/FUZZ -w wordlist.txt -fc 404 -o results.json -of json
+
+COMMON WORDLISTS:
+    /usr/share/wordlists/dirb/common.txt          # Quick scan (~4600 entries)
+    /usr/share/wordlists/dirbuster/directory-list-2.3-medium.txt  # Thorough
+    /usr/share/seclists/Discovery/Web-Content/raft-large-files.txt
+
+EXAMPLES:
+    # Basic directory scan
+    ffuf -u http://192.168.1.100/FUZZ -w common.txt
+    
+    # With extensions
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -e .php,.asp,.aspx,.jsp,.html
+    
+    # Ignore wordlist comments (skip lines starting with #)
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -ic
+
+--------------------------------------------------------------------------------
+2. SUBDOMAIN/VHOST ENUMERATION
+--------------------------------------------------------------------------------
+    ffuf -u http://target.com -w subdomains.txt -H "Host: FUZZ.target.com"
+
+    *Discovers virtual hosts and subdomains by fuzzing the Host header
+
+WHEN TO USE:
+    - Finding hidden subdomains not in DNS
+    - Virtual host enumeration on shared hosting
+    - Discovering development/staging environments
+
+WORKFLOW:
+    1. Run initial scan to see baseline response size:
+       curl -s http://target.com | wc -c
+    2. Fuzz with size filter to remove false positives:
+       ffuf -u http://target.com -w subdomains.txt -H "Host: FUZZ.target.com" -fs 1234
+    3. Alternatively, filter by word count:
+       ffuf -u http://target.com -w subdomains.txt -H "Host: FUZZ.target.com" -fw 100
+
+IMPORTANT: You typically MUST filter results since invalid hosts return the 
+default page. Run once without filters, note the size/words, then filter.
+
+EXAMPLES:
+    # Basic vhost fuzzing (filter size 4242 = default page size)
+    ffuf -u http://10.10.10.10 -w /usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt -H "Host: FUZZ.target.com" -fs 4242
+    
+    # With HTTPS
+    ffuf -u https://target.com -w subdomains.txt -H "Host: FUZZ.target.com" -fs 0
+
+WORDLISTS:
+    /usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt
+    /usr/share/seclists/Discovery/DNS/subdomains-top1million-110000.txt
+
+--------------------------------------------------------------------------------
+3. POST PARAMETER FUZZING
+--------------------------------------------------------------------------------
+    ffuf -u http://target.com/login -w wordlist.txt -X POST -d "username=admin&password=FUZZ"
+
+    *Fuzzes POST data parameters for password brute forcing or parameter discovery
+
+WHEN TO USE:
+    - Brute forcing login forms
+    - Discovering hidden POST parameters
+    - Testing form input validation
+
+WORKFLOW (Login Brute Force):
+    1. Capture the login request (use Burp Suite or browser dev tools)
+    2. Identify the failure message/response size
+    3. Run ffuf filtering out failed attempts:
+       ffuf -u http://target.com/login -X POST -d "username=admin&password=FUZZ" -w passwords.txt -fc 401 -H "Content-Type: application/x-www-form-urlencoded"
+
+WORKFLOW (Parameter Discovery):
+    1. Fuzz parameter names:
+       ffuf -u http://target.com/api -X POST -d "FUZZ=test" -w params.txt -fs 0
+
+EXAMPLES:
+    # Password brute force (filter responses with "Invalid" in body)
+    ffuf -u http://target.com/login -X POST -d "user=admin&pass=FUZZ" -w rockyou.txt -fr "Invalid"
+    
+    # JSON POST body
+    ffuf -u http://target.com/api/login -X POST -d '{"username":"admin","password":"FUZZ"}' -w passwords.txt -H "Content-Type: application/json"
+    
+    # Multiple FUZZ points (username AND password)
+    ffuf -u http://target.com/login -X POST -d "user=FUZZUSER&pass=FUZZPASS" -w users.txt:FUZZUSER -w passwords.txt:FUZZPASS -mode clusterbomb
+
+--------------------------------------------------------------------------------
+4. HEADER FUZZING (API Keys, Auth Tokens)
+--------------------------------------------------------------------------------
+    ffuf -u http://target.com/api/admin -w tokens.txt -H "Authorization: Bearer FUZZ"
+
+    *Fuzzes HTTP header values to find valid API keys or bypass authentication
+
+WHEN TO USE:
+    - Brute forcing API keys or tokens
+    - Finding valid authorization headers
+    - Testing for header injection vulnerabilities
+
+WORKFLOW:
+    1. Identify the required header format from API documentation or traffic
+    2. Create/obtain a wordlist of potential tokens
+    3. Fuzz and filter based on response:
+       ffuf -u http://target.com/api/data -w tokens.txt -H "X-API-Key: FUZZ" -mc 200
+
+EXAMPLES:
+    # API key brute force
+    ffuf -u http://target.com/api/v1/users -w apikeys.txt -H "X-API-Key: FUZZ" -fc 401,403
+    
+    # Bearer token fuzzing
+    ffuf -u http://target.com/api/admin -w tokens.txt -H "Authorization: Bearer FUZZ" -mc 200
+    
+    # Multiple headers
+    ffuf -u http://target.com/api -w users.txt -H "X-User: FUZZ" -H "X-Token: secret123"
+
+--------------------------------------------------------------------------------
+5. RESPONSE FILTERING OPTIONS
+--------------------------------------------------------------------------------
+
+MATCH FILTERS (show only matching responses):
+    -mc 200,301,302          # Match specific status codes
+    -ml 100                  # Match responses with specific line count
+    -mw 50                   # Match responses with specific word count
+    -ms 1234                 # Match responses with specific size
+    -mr "success"            # Match responses containing regex pattern
+
+FILTER (hide matching responses):
+    -fc 404,403,401          # Filter out status codes (NO SPACES!)
+    -fl 10                   # Filter by line count
+    -fw 100                  # Filter by word count
+    -fs 1234                 # Filter by response size (bytes)
+    -fr "Not Found"          # Filter responses matching regex
+
+EXAMPLES:
+    # Show only successful responses
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -mc 200
+    
+    # Hide 404 and 403 errors
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -fc 404,403
+    
+    # Filter by size (useful for vhost fuzzing)
+    ffuf -u http://target.com -H "Host: FUZZ.target.com" -w subs.txt -fs 4242
+    
+    # Complex filtering: match 200, filter size 0
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -mc 200 -fs 0
+
+--------------------------------------------------------------------------------
+6. PERFORMANCE TUNING
+--------------------------------------------------------------------------------
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -t 100
+
+    *Adjusts speed and performance of scanning
+
+OPTIONS:
+    -t 50                    # Number of concurrent threads (default: 40)
+    -rate 100                # Rate limit: requests per second
+    -timeout 10              # HTTP request timeout in seconds
+    -p 0.1                   # Delay between requests (seconds)
+    -p 0.1-0.5               # Random delay range
+
+WHEN TO USE:
+    - Increase threads (-t) for faster scanning on robust targets
+    - Use rate limiting (-rate) to avoid detection/blocking
+    - Add delays (-p) for stealthy scanning
+
+EXAMPLES:
+    # Fast scan (be careful with rate limits)
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -t 200
+    
+    # Slow and stealthy
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -t 5 -p 1-3
+    
+    # Respect rate limits
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -rate 50
+    
+    # Longer timeout for slow servers
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -timeout 30
+
+--------------------------------------------------------------------------------
+7. RECURSIVE SCANNING
+--------------------------------------------------------------------------------
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -recursion -recursion-depth 2
+
+    *Automatically scans discovered directories for deeper enumeration
+
+WHEN TO USE:
+    - Deep directory enumeration
+    - Finding nested content
+    - Thorough application mapping
+
+OPTIONS:
+    -recursion               # Enable recursive scanning
+    -recursion-depth 3       # Maximum recursion depth (default: 0 = infinite)
+    -recursion-strategy greedy  # Recurse on all found paths
+
+EXAMPLES:
+    # Recursive scan with depth limit
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -recursion -recursion-depth 2 -fc 404
+    
+    # Recursive with extensions
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -recursion -e .php,.html -fc 404
+
+WARNING: Recursive scanning can generate massive amounts of requests. 
+Always set a depth limit and consider rate limiting.
+
+--------------------------------------------------------------------------------
+8. OUTPUT OPTIONS
+--------------------------------------------------------------------------------
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -o results.json -of json
+
+    *Saves scan results to file in various formats
+
+OUTPUT FORMATS (-of):
+    json                     # JSON format (recommended for parsing)
+    ejson                    # Ejson format
+    html                     # HTML report
+    md                       # Markdown format
+    csv                      # CSV format
+    all                      # All formats
+
+EXAMPLES:
+    # Save as JSON
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -o scan_results.json -of json
+    
+    # Save as HTML report
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -o report.html -of html
+    
+    # All formats at once
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -o results -of all
+
+--------------------------------------------------------------------------------
+9. DISPLAY OPTIONS
+--------------------------------------------------------------------------------
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -c -v
+
+OPTIONS:
+    -c                       # Colorize output (easier readability)
+    -v                       # Verbose output (show full URLs)
+    -s                       # Silent mode (only print results)
+    -ic                      # Ignore wordlist comments
+
+EXAMPLES:
+    # Colorized verbose output
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -c -v
+    
+    # Silent mode for scripting
+    ffuf -u http://target.com/FUZZ -w wordlist.txt -s -o results.json -of json
+
+--------------------------------------------------------------------------------
+10. ADVANCED TECHNIQUES
+--------------------------------------------------------------------------------
+
+MULTIPLE FUZZ POINTS (Clusterbomb/Pitchfork):
+    # Clusterbomb: all combinations of both lists
+    ffuf -u http://target.com/FUZZ1/FUZZ2 -w dirs.txt:FUZZ1 -w files.txt:FUZZ2 -mode clusterbomb
+    
+    # Pitchfork: parallel iteration (line 1 + line 1, line 2 + line 2)
+    ffuf -u http://target.com/login -X POST -d "user=USER&pass=PASS" -w users.txt:USER -w passwords.txt:PASS -mode pitchfork
+
+EXTENSION FUZZING:
+    ffuf -u http://target.com/admin/configFUZZ -w extensions.txt
+    # extensions.txt contains: .php, .bak, .old, .txt, .conf, etc.
+
+URL PARAMETER FUZZING:
+    # Fuzz parameter names
+    ffuf -u "http://target.com/page?FUZZ=test" -w params.txt -fc 404
+    
+    # Fuzz parameter values
+    ffuf -u "http://target.com/page?id=FUZZ" -w numbers.txt -fc 404
+
+COOKIE FUZZING:
+    ffuf -u http://target.com/admin -w sessions.txt -H "Cookie: session=FUZZ"
+
+================================================================================
+                            WORKFLOW SUMMARY
+================================================================================
+
+TYPICAL WEB RECON WORKFLOW:
+
+    1. DIRECTORY DISCOVERY
+       ffuf -u http://target.com/FUZZ -w common.txt -e .php,.html -fc 404 -c
+           |
+           v
+    2. SUBDOMAIN ENUMERATION  
+       ffuf -u http://target.com -H "Host: FUZZ.target.com" -w subs.txt -fs SIZE
+           |
+           v
+    3. RECURSIVE DEEP SCAN
+       ffuf -u http://target.com/found_dir/FUZZ -w wordlist.txt -recursion -recursion-depth 2
+           |
+           v
+    4. PARAMETER DISCOVERY
+       ffuf -u "http://target.com/page?FUZZ=test" -w params.txt
+           |
+           v
+    5. AUTHENTICATION TESTING
+       ffuf -u http://target.com/login -X POST -d "user=admin&pass=FUZZ" -w passwords.txt
+
+================================================================================
+                            QUICK REFERENCE
+================================================================================
+
+ESSENTIAL FLAGS:
+    -u URL          Target URL with FUZZ keyword
+    -w WORDLIST     Path to wordlist
+    -H HEADER       HTTP header ("Name: Value")
+    -X METHOD       HTTP method (GET, POST, PUT, etc.)
+    -d DATA         POST data
+    -e EXTENSIONS   Comma-separated extensions (.php,.html)
+    -t THREADS      Concurrent threads
+    -mc CODES       Match status codes
+    -fc CODES       Filter status codes
+    -fs SIZE        Filter response size
+    -fr REGEX       Filter response regex
+    -o FILE         Output file
+    -of FORMAT      Output format (json, html, csv, md)
+    -c              Colorize output
+    -v              Verbose mode
+    -recursion      Enable recursive scanning
+    -rate N         Requests per second limit
+
+================================================================================ 

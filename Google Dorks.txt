@@ -1,0 +1,539 @@
+================================================================================
+                              GOOGLE DORKING GUIDE
+================================================================================
+
+Google Dorking (Google Hacking) uses advanced search operators to find sensitive
+information, misconfigurations, and vulnerabilities indexed by search engines.
+
+IMPORTANT: Only use against targets you have authorization to test.
+
+================================================================================
+                              CORE OPERATORS
+================================================================================
+
+--------------------------------------------------------------------------------
+1. SITE OPERATOR
+--------------------------------------------------------------------------------
+    site:target.com
+
+    *Limits all results to a specific domain
+
+WHEN TO USE:
+    - Scoping all searches to your target during reconnaissance
+    - Finding all indexed pages of a target
+    - Combining with other operators for targeted searches
+
+EXAMPLES:
+    site:target.com                       # All indexed pages
+    site:target.com -site:www.target.com  # Exclude main www site
+    site:*.target.com                     # Subdomains (unreliable, see note)
+    site:target.com | site:target.org     # Multiple domains
+
+NOTE: The wildcard site:*.target.com is unreliable in Google Search.
+      For consistent results, use: site:target.com -www
+
+--------------------------------------------------------------------------------
+2. SUBDOMAIN DISCOVERY
+--------------------------------------------------------------------------------
+    site:target.com -www
+
+    *Finds subdomains by excluding the main www site
+
+WHEN TO USE:
+    - Initial reconnaissance to map attack surface
+    - Finding dev, staging, admin, api subdomains
+    - Discovering forgotten or hidden services
+
+WORKFLOW:
+    1. Start with basic subdomain search:
+       site:target.com -www
+    2. Look for specific subdomain patterns:
+       site:target.com (inurl:dev | inurl:staging | inurl:test)
+    3. Search for admin/internal subdomains:
+       site:target.com (inurl:admin | inurl:internal | inurl:corp)
+
+EXAMPLES:
+    site:target.com -www -blog -shop      # Exclude known subdomains
+    site:*.target.com -www                # Wildcard (unreliable, see Sec. 1)
+    site:target.com inurl:api             # Find API subdomains
+
+--------------------------------------------------------------------------------
+3. FILE TYPE / EXTENSION SEARCH
+--------------------------------------------------------------------------------
+    site:target.com ext:pdf
+    site:target.com filetype:pdf
+
+    *Finds specific file types (ext: and filetype: are similar but not identical)
+
+    NOTE: filetype: matches by Google's file type classification (e.g.,
+          filetype:htm also finds .html). ext: matches the literal file
+          extension only. For most use cases they behave the same.
+
+WHEN TO USE:
+    - Finding sensitive documents (PDFs, spreadsheets, presentations)
+    - Discovering configuration files
+    - Locating backup files and source code
+
+DOCUMENT DISCOVERY:
+    site:target.com ext:pdf                    # PDF documents
+    site:target.com (ext:doc | ext:docx)       # Word documents
+    site:target.com (ext:xls | ext:xlsx)       # Excel spreadsheets
+    site:target.com (ext:ppt | ext:pptx)       # PowerPoint presentations
+    site:target.com ext:txt                    # Text files
+
+CONFIGURATION FILES:
+    site:target.com ext:xml                    # XML config files
+    site:target.com (ext:conf | ext:cnf)       # Server configs
+    site:target.com ext:cfg                    # Configuration files
+    site:target.com ext:ini                    # INI settings files
+    site:target.com ext:env                    # Environment files
+    site:target.com (ext:yml | ext:yaml)       # YAML configs
+
+BACKUP/SOURCE FILES:
+    site:target.com (ext:bak | ext:backup)      # Backup files
+    site:target.com (ext:bkp | ext:bkf)        # Backup files
+    site:target.com (ext:old | ext:orig)       # Old versions
+    site:target.com ext:sql                    # SQL dumps
+    site:target.com (ext:zip | ext:tar | ext:gz) # Archives
+    site:target.com ext:log                    # Log files
+
+SOURCE CODE:
+    site:target.com (ext:php | ext:asp)        # Server-side code
+    site:target.com ext:js                     # JavaScript files
+    site:target.com (ext:java | ext:py)        # Java/Python source
+
+--------------------------------------------------------------------------------
+4. URL PATTERN SEARCH
+--------------------------------------------------------------------------------
+    site:target.com inurl:admin
+
+    *Finds pages with specific strings in the URL
+
+WHEN TO USE:
+    - Finding admin panels and login pages
+    - Discovering API endpoints
+    - Locating specific functionality
+
+ADMIN/LOGIN DISCOVERY:
+    site:target.com inurl:admin                # Admin panels
+    site:target.com inurl:login                # Login pages
+    site:target.com inurl:signin               # Sign-in pages
+    site:target.com inurl:dashboard            # Dashboard access
+    site:target.com inurl:portal               # Portal pages
+    site:target.com inurl:cpanel               # cPanel access
+    site:target.com inurl:wp-admin             # WordPress admin
+    site:target.com inurl:administrator        # Joomla admin
+
+API DISCOVERY:
+    site:target.com inurl:api                  # API endpoints
+    site:target.com inurl:api/v1               # Versioned APIs
+    site:target.com inurl:graphql              # GraphQL endpoints
+    site:target.com (inurl:swagger | inurl:api-docs)  # API documentation
+
+SENSITIVE PATHS:
+    site:target.com inurl:config               # Config pages
+    site:target.com inurl:backup               # Backup locations
+    site:target.com inurl:debug                # Debug pages
+    site:target.com inurl:test                 # Test pages
+    site:target.com inurl:phpinfo              # PHP info pages
+
+--------------------------------------------------------------------------------
+5. PAGE TITLE SEARCH
+--------------------------------------------------------------------------------
+    intitle:"index of" "parent directory"
+
+    *Finds pages with specific strings in the title
+
+WHEN TO USE:
+    - Finding open directories (directory listing enabled)
+    - Locating specific page types
+    - Discovering admin interfaces
+
+OPEN DIRECTORIES:
+    intitle:"index of"                         # Basic directory listing
+    intitle:"index of" "parent directory"      # Apache directory listing
+    intitle:"index of" site:target.com         # Target-specific
+    intitle:"index of /" ".htpasswd"           # Password files
+    intitle:"index of /" "passwd"              # Unix password files
+
+ADMIN PAGES:
+    intitle:"admin" site:target.com            # Admin pages
+    intitle:"login" site:target.com            # Login pages
+    intitle:"dashboard" site:target.com        # Dashboards
+    intitle:"control panel" site:target.com    # Control panels
+
+ERROR PAGES:
+    intitle:"error" site:target.com            # Error pages
+    intitle:"404" site:target.com              # Not found pages
+    intitle:"403" site:target.com              # Forbidden pages
+
+--------------------------------------------------------------------------------
+6. PAGE CONTENT SEARCH
+--------------------------------------------------------------------------------
+    site:target.com intext:"sql syntax near"
+
+    *Finds pages containing specific text in the body
+
+WHEN TO USE:
+    - Finding error messages indicating vulnerabilities
+    - Discovering leaked credentials or sensitive data
+    - Locating specific functionality
+
+SQL ERROR MESSAGES (Potential SQLi):
+    site:target.com intext:"sql syntax near"
+    site:target.com intext:"syntax error has occurred"
+    site:target.com intext:"incorrect syntax near"
+    site:target.com intext:"unexpected end of SQL"
+    site:target.com intext:"Warning: mysql_"
+    site:target.com intext:"Warning: mysqli_"
+    site:target.com intext:"ORA-" -site:oracle.com     # Oracle errors
+    site:target.com intext:"PostgreSQL query failed"
+    site:target.com intext:"Microsoft OLE DB Provider"
+
+CREDENTIAL LEAKS:
+    site:target.com intext:password
+    site:target.com intext:"db_password"
+    site:target.com intext:"mysql_connect"
+    site:target.com (intext:api_key | intext:apikey)
+    site:target.com intext:"secret_key"
+    site:target.com intext:"aws_access_key"
+
+ERROR PAGES:
+    site:target.com intext:"PHP Parse error"
+    site:target.com intext:"PHP Warning"
+    site:target.com intext:"Fatal error"
+    site:target.com intext:"stack trace"
+    site:target.com intext:"Debug mode"
+
+================================================================================
+                         THIRD-PARTY RECONNAISSANCE
+================================================================================
+
+--------------------------------------------------------------------------------
+7. PASTEBIN & CODE SHARING SITES
+--------------------------------------------------------------------------------
+    site:pastebin.com "target.com"
+
+    *Checks paste sites for leaked data about target
+
+WHEN TO USE:
+    - Finding leaked credentials
+    - Discovering exposed API keys or config files
+    - Checking for data breaches
+
+PASTE SITES:
+    site:pastebin.com "target.com"
+    site:rentry.co "target.com"
+    site:justpaste.it "target.com"
+    site:paste.ee "target.com"
+    site:dpaste.org "target.com"
+
+SPECIFIC LEAK SEARCHES:
+    site:pastebin.com "target.com" password
+    site:pastebin.com "target.com" intext:@target.com
+    site:pastebin.com "target.com" api_key
+
+--------------------------------------------------------------------------------
+8. CODE REPOSITORY SEARCHES
+--------------------------------------------------------------------------------
+    site:github.com "target.com"
+
+    *Finds code referencing target (potential credential leaks)
+
+WHEN TO USE:
+    - Finding leaked source code
+    - Discovering hardcoded credentials
+    - Identifying developers and infrastructure
+
+CODE PLATFORMS:
+    site:github.com "target.com"
+    site:gitlab.com "target.com"
+    site:bitbucket.org "target.com"
+    site:gist.github.com "target.com"
+
+CREDENTIAL HUNTING:
+    site:github.com "target.com" password
+    site:github.com "target.com" api_key
+    site:github.com "target.com" secret
+    site:github.com "target.com" token
+    site:github.com "target.com" AWS_SECRET_ACCESS_KEY
+
+INFRASTRUCTURE DISCOVERY:
+    site:github.com "target.com" aws
+    site:github.com "target.com" jenkins
+    site:github.com "target.com" database
+
+NOTE: GitHub's own code search (github.com/search) is often more
+      effective than Google for repository searches. Use GitHub search
+      syntax like: "target.com" language:python path:.env
+
+--------------------------------------------------------------------------------
+9. CLOUD STORAGE SEARCHES
+--------------------------------------------------------------------------------
+    site:s3.amazonaws.com "target"
+
+    *Finds exposed cloud storage buckets
+
+WHEN TO USE:
+    - Finding misconfigured S3 buckets
+    - Discovering exposed Azure/GCP storage
+    - Locating backups in cloud storage
+
+AWS S3:
+    site:s3.amazonaws.com "target"
+    site:s3.amazonaws.com "target.com"
+    inurl:s3.amazonaws.com "target"
+
+AZURE BLOB:
+    site:blob.core.windows.net "target"
+    inurl:blob.core.windows.net "target"
+
+GOOGLE CLOUD:
+    site:storage.googleapis.com "target"
+    inurl:storage.cloud.google.com "target"
+
+================================================================================
+                           LOG & CONFIG FILE HUNTING
+================================================================================
+
+--------------------------------------------------------------------------------
+10. LOG FILE DISCOVERY
+--------------------------------------------------------------------------------
+    filetype:log intext:password
+
+    *Finds exposed log files potentially containing credentials
+
+WHEN TO USE:
+    - Finding debug/error logs with sensitive data
+    - Discovering access logs showing usernames
+    - Locating verbose application logs
+
+LOG FILE SEARCHES:
+    filetype:log intext:password
+    filetype:log intext:username
+    site:target.com filetype:log
+    site:target.com ext:log intext:"failed login"
+    site:target.com ext:log intext:"authenticated"
+
+SPECIFIC LOG TYPES:
+    site:target.com ext:log "error"
+    site:target.com ext:log "debug"
+    site:target.com ext:log "exception"
+    site:target.com access.log
+    site:target.com error.log
+
+--------------------------------------------------------------------------------
+11. ENVIRONMENT FILE DISCOVERY
+--------------------------------------------------------------------------------
+    intitle:"index of" ".env"
+
+    *Finds exposed .env files containing API keys and credentials
+
+WHEN TO USE:
+    - Finding Laravel/Node.js environment files
+    - Discovering database credentials
+    - Locating API keys and secrets
+
+ENVIRONMENT FILE SEARCHES:
+    intitle:"index of" ".env"
+    intitle:"index of" "env.local"
+    intitle:"index of" ".env.production"
+    intitle:"index of" ".env.development"
+    site:target.com filetype:env
+    site:target.com ext:env DB_PASSWORD
+
+COMMON ENV CONTENTS TO SEARCH:
+    intext:DB_PASSWORD
+    intext:APP_SECRET
+    intext:AWS_ACCESS_KEY
+    intext:STRIPE_SECRET
+    intext:MAIL_PASSWORD
+
+--------------------------------------------------------------------------------
+12. BACKUP FILE DISCOVERY
+--------------------------------------------------------------------------------
+    site:target.com (ext:bak | ext:bkp | ext:backup)
+
+    *Finds forgotten backup files that may contain source code or data
+
+WHEN TO USE:
+    - Finding old versions of files
+    - Discovering database backups
+    - Locating source code backups
+
+BACKUP SEARCHES:
+    site:target.com ext:bak                    # .bak backup files
+    site:target.com ext:bkp                    # .bkp backup files
+    site:target.com ext:bkf                    # .bkf backup files
+    site:target.com ext:backup                 # .backup files
+    site:target.com ext:old                    # .old files
+    site:target.com ext:orig                   # .orig files
+    site:target.com ext:copy                   # .copy files
+    site:target.com ext:tmp                    # Temp files
+
+DATABASE BACKUPS:
+    site:target.com ext:sql                    # SQL dumps
+    site:target.com ext:gz inurl:sql           # Compressed SQL (ext: is single ext only)
+    site:target.com ext:db                     # Database files
+    site:target.com (ext:mdb | ext:accdb)      # MS Access DBs
+    site:target.com (ext:sqlite | ext:sqlite3) # SQLite DBs
+
+================================================================================
+                            VULNERABILITY DORKS
+================================================================================
+
+--------------------------------------------------------------------------------
+13. WORDPRESS SPECIFIC
+--------------------------------------------------------------------------------
+    site:target.com inurl:wp-content
+
+    *Finds WordPress installations and potentially vulnerable plugins
+
+WORDPRESS DORKS:
+    site:target.com inurl:wp-content
+    site:target.com inurl:wp-includes
+    site:target.com inurl:wp-admin
+    site:target.com inurl:wp-login.php
+    site:target.com ext:php inurl:wp-content/plugins
+    site:target.com "Index of" "wp-content/uploads"
+    site:target.com inurl:xmlrpc.php           # XML-RPC (brute force)
+    site:target.com inurl:wp-config.txt        # Exposed config
+
+--------------------------------------------------------------------------------
+14. SERVER INFO DISCLOSURE
+--------------------------------------------------------------------------------
+    site:target.com ext:php intitle:phpinfo
+
+    *Finds PHP info pages revealing server configuration
+
+SERVER INFO DORKS:
+    site:target.com intitle:phpinfo "PHP Version"
+    site:target.com ext:php intitle:phpinfo
+    site:target.com inurl:server-status       # Apache status
+    site:target.com inurl:server-info         # Apache info
+    site:target.com inurl:web-console         # JBoss console
+    site:target.com inurl:manager/html        # Tomcat manager
+    site:target.com intitle:"Nginx Status"    # Nginx status
+
+--------------------------------------------------------------------------------
+15. EXPOSED DATABASES & APPS
+--------------------------------------------------------------------------------
+    site:target.com inurl:phpmyadmin
+
+    *Finds exposed database management and application interfaces
+
+DATABASE INTERFACES:
+    site:target.com inurl:phpmyadmin
+    site:target.com inurl:adminer.php
+    site:target.com inurl:mysql
+    site:target.com intitle:"phpMyAdmin"
+    site:target.com inurl:dbadmin
+    site:target.com inurl:pgadmin
+
+EXPOSED APPLICATIONS:
+    site:target.com inurl:jenkins
+    site:target.com inurl:grafana
+    site:target.com inurl:kibana
+    site:target.com inurl:jira
+    site:target.com inurl:confluence
+    site:target.com inurl:gitlab
+
+================================================================================
+                              WORKFLOW SUMMARY
+================================================================================
+
+TYPICAL GOOGLE DORKING WORKFLOW:
+
+    1. SCOPE THE TARGET
+       site:target.com
+           |
+           v
+    2. SUBDOMAIN DISCOVERY
+       site:target.com -www
+           |
+           v
+    3. DIRECTORY LISTING HUNT
+       intitle:"index of" site:target.com
+           |
+           v
+    4. SENSITIVE FILE DISCOVERY
+       site:target.com (ext:pdf | ext:doc | ext:xls)
+       site:target.com (ext:sql | ext:bak | ext:log)
+           |
+           v
+    5. ADMIN/LOGIN PAGES
+       site:target.com (inurl:admin | inurl:login)
+           |
+           v
+    6. ERROR/LEAK DISCOVERY
+       site:target.com intext:"sql syntax near"
+       site:target.com intext:password
+           |
+           v
+    7. THIRD-PARTY RECONNAISSANCE
+       site:pastebin.com "target.com"
+       site:github.com "target.com"
+           |
+           v
+    8. CLOUD STORAGE
+       site:s3.amazonaws.com "target"
+
+================================================================================
+                              OPERATOR REFERENCE
+================================================================================
+
+SEARCH OPERATORS:
+    site:           Limit results to specific domain
+    inurl:          Search within URLs
+    intitle:        Search within page titles
+    intext:         Search within page body/content
+    filetype:       Search for specific file types (by Google classification)
+    ext:            Search for specific file extensions (literal match)
+    cache:          REMOVED by Google (February 2024)
+    link:           DEPRECATED (fully removed 2017)
+    related:        Find similar websites
+    info:           DEPRECATED (no longer reliably supported)
+    before:         Results before a date (before:2025-01-01)
+    after:          Results after a date (after:2024-01-01)
+    allinurl:       All terms must appear in URL
+    allintitle:     All terms must appear in title
+    allintext:      All terms must appear in body text
+
+BOOLEAN OPERATORS:
+    |               OR operator (alternative: OR)
+    -               Exclude results (NOT)
+    ""              Exact phrase match
+    *               Wildcard (any word)
+    ..              Number range (e.g., 2020..2026) - do NOT wrap in quotes
+    ()              Group operators (IMPORTANT for scoping OR with site:)
+
+EXAMPLES:
+    site:target.com (inurl:admin | inurl:login)         # Grouped OR
+    site:target.com -inurl:www -inurl:blog              # Multiple exclusions
+    site:target.com ext:pdf "confidential"              # Exact phrase + filetype
+    site:target.com intext:"version" 2020..2026         # Number range (no quotes)
+    site:target.com after:2025-01-01                    # Recent results only
+
+IMPORTANT - OR SCOPING:
+    WRONG:   site:target.com ext:doc | ext:docx
+             (Google reads this as: site:target.com ext:doc OR ext:docx globally)
+    CORRECT: site:target.com (ext:doc | ext:docx)
+             (Both alternatives are scoped to the site)
+
+================================================================================
+                              AUTOMATION TIPS
+================================================================================
+
+TOOLS TO AUTOMATE GOOGLE DORKING:
+    - Google Hacking Database (GHDB) - exploit-db.com/google-hacking-database
+    - Pagodo - Automates GHDB queries (github.com/opsdisk/pagodo)
+    - DorkSearch.com - Web-based dork builder
+    - Pentest-Tools.com - Online scanner with dork templates
+
+RATE LIMITING CONSIDERATIONS:
+    - Google blocks automated queries (CAPTCHA)
+    - Use delays between searches
+    - Consider using Google Programmable Search Engine (JSON API)
+    - Rotate IP addresses if performing bulk searches
+
+================================================================================

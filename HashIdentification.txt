@@ -1,0 +1,638 @@
+========================================
+      HASH IDENTIFICATION GUIDE
+========================================
+
+-----------------------------------------
+IDENTIFICATION TOOLS
+-----------------------------------------
+hashid        - Python tool, identifies hash types
+hash-identifier - Kali Linux built-in tool
+haiti         - Modern hash identifier with Hashcat/John modes
+name-that-hash - Web and CLI tool with confidence ratings
+
+USAGE:
+    hashid 'e10adc3949ba59abbe56e057f20f883e'
+    hash-identifier
+    haiti 'e10adc3949ba59abbe56e057f20f883e'
+    nth --text 'e10adc3949ba59abbe56e057f20f883e'
+
+========================================
+        SIMPLE HASH TYPES
+========================================
+
+-----------------------------------------
+MD5
+-----------------------------------------
+EXAMPLE:
+    e10adc3949ba59abbe56e057f20f883e
+
+IDENTIFICATION:
+    - 32 character hexadecimal string
+    - Only contains 0-9 and a-f
+    - No prefix or special characters
+
+HASHCAT MODE: -m 0
+JOHN FORMAT:  --format=raw-md5
+
+WHERE YOU'LL FIND IT:
+    - Legacy web applications
+    - Old database password storage
+    - File integrity checksums
+    - Very old WordPress (pre-2.5, circa 2008; modern WP uses phpass)
+
+CRACK COMMAND:
+    hashcat -a 0 -m 0 hashes.txt rockyou.txt -O
+
+-----------------------------------------
+SHA-1
+-----------------------------------------
+EXAMPLE:
+    a94a8fe5ccb19ba61c4c0873d391e987982fbbd3
+
+IDENTIFICATION:
+    - 40 character hexadecimal string
+    - Only contains 0-9 and a-f
+
+HASHCAT MODE: -m 100
+JOHN FORMAT:  --format=raw-sha1
+
+WHERE YOU'LL FIND IT:
+    - Git commit hashes
+    - Legacy web applications
+    - Old certificate fingerprints
+    - Some database systems
+
+CRACK COMMAND:
+    hashcat -a 0 -m 100 hashes.txt rockyou.txt -O
+
+-----------------------------------------
+SHA-256
+-----------------------------------------
+EXAMPLE:
+    ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+
+IDENTIFICATION:
+    - 64 character hexadecimal string
+    - Only contains 0-9 and a-f
+
+HASHCAT MODE: -m 1400
+JOHN FORMAT:  --format=raw-sha256
+
+WHERE YOU'LL FIND IT:
+    - Modern web applications
+    - API authentication
+    - Cryptocurrency addresses
+    - File integrity verification
+
+CRACK COMMAND:
+    hashcat -a 0 -m 1400 hashes.txt rockyou.txt -O
+
+-----------------------------------------
+SHA-512
+-----------------------------------------
+EXAMPLE:
+    ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a
+    2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f
+
+IDENTIFICATION:
+    - 128 character hexadecimal string
+    - Only contains 0-9 and a-f
+
+HASHCAT MODE: -m 1700
+JOHN FORMAT:  --format=raw-sha512
+
+WHERE YOU'LL FIND IT:
+    - High-security applications
+    - Some Linux implementations
+    - Modern cryptographic systems
+
+CRACK COMMAND:
+    hashcat -a 0 -m 1700 hashes.txt rockyou.txt -O
+
+========================================
+       WINDOWS HASH TYPES
+========================================
+
+-----------------------------------------
+NTLM
+-----------------------------------------
+EXAMPLE:
+    31d6cfe0d16ae931b73c59d7e0c089c0
+
+IDENTIFICATION:
+    - 32 character hexadecimal (looks identical to MD5!)
+    - Context is key: extracted from Windows SAM/LSASS/NTDS.dit
+    - Empty password NTLM: 31d6cfe0d16ae931b73c59d7e0c089c0
+
+HASHCAT MODE: -m 1000
+JOHN FORMAT:  --format=nt
+
+WHERE YOU'LL FIND IT:
+    - Windows SAM database (local accounts)
+    - LSASS memory dumps (mimikatz)
+    - Active Directory NTDS.dit
+    - secretsdump.py output
+
+HOW TO DISTINGUISH FROM MD5:
+    - Source context (Windows vs web application)
+    - Tool output labels (secretsdump shows "NTLM")
+    - Test both modes if unsure
+
+CRACK COMMAND:
+    hashcat -a 0 -m 1000 hashes.txt rockyou.txt -O
+
+WORKFLOW - Dumping and Cracking:
+    1. Dump with mimikatz: sekurlsa::logonpasswords
+    2. Or use secretsdump: secretsdump.py domain/user:pass@target
+    3. Extract NTLM portion (32-char hex after the colon)
+    4. Crack: hashcat -a 0 -m 1000 ntlm.txt rockyou.txt
+
+-----------------------------------------
+NetNTLMv1
+-----------------------------------------
+EXAMPLE:
+    u4-netntlm::kNS:338d08f8e26de93300000000000000000000000000000000:
+    9526fb8c23a90751cdd619b6cea564742e1e4bf33006ba41:cb8086049ec4736c
+
+IDENTIFICATION:
+    - Format: user::hostname:LM_response:NTLM_response:server_challenge
+    - LM and NTLM responses are each 48 hex chars; challenge is 16 hex chars
+    - Colons separate fields
+    - Captured from network (Responder, SMB relay)
+
+HASHCAT MODE: -m 5500
+JOHN FORMAT:  --format=netntlm
+
+WHERE YOU'LL FIND IT:
+    - Responder captures
+    - LLMNR/NBT-NS poisoning
+    - Legacy Windows environments
+
+CRACK COMMAND:
+    hashcat -a 0 -m 5500 netntlmv1.txt rockyou.txt -O
+
+-----------------------------------------
+NetNTLMv2
+-----------------------------------------
+EXAMPLE:
+    admin::N46iSNekpT:08ca45b7d7ea58ee:88dcbe4446168966a153a0064958dac6:
+    5c7830315c7830310000000000000b45c67103d07d7b95acd12ffa11230e0000000052920b85f78d013c31cdb3b92f5d765c783030
+
+IDENTIFICATION:
+    - Format: user::domain:server_challenge:NTProofStr:blob
+    - Longer than NetNTLMv1
+    - Multiple colon-separated fields
+    - Captured from network traffic
+
+HASHCAT MODE: -m 5600
+JOHN FORMAT:  --format=netntlmv2
+
+WHERE YOU'LL FIND IT:
+    - Responder captures (most common today)
+    - SMB relay attacks
+    - WPAD attacks
+    - LLMNR/NBT-NS poisoning
+
+CRACK COMMAND:
+    hashcat -a 0 -m 5600 netntlmv2.txt rockyou.txt -O
+
+WORKFLOW - Capture and Crack:
+    1. Start Responder: responder -I eth0 -wrf
+    2. Wait for victim connections
+    3. Hashes saved to /usr/share/responder/logs/
+    4. Crack: hashcat -a 0 -m 5600 captured.txt rockyou.txt -r rules/best64.rule
+
+========================================
+        LINUX HASH TYPES
+========================================
+
+-----------------------------------------
+MD5 Crypt ($1$)
+-----------------------------------------
+EXAMPLE:
+    $1$salt$qJH7.N4xYta3aEG/dfqo/0
+
+IDENTIFICATION:
+    - Starts with $1$
+    - Format: $1$salt$hash
+    - Variable salt length
+
+HASHCAT MODE: -m 500
+JOHN FORMAT:  --format=md5crypt
+
+WHERE YOU'LL FIND IT:
+    - Older Linux /etc/shadow files
+    - FreeBSD systems
+    - Legacy Unix systems
+
+CRACK COMMAND:
+    hashcat -a 0 -m 500 shadow.txt rockyou.txt
+
+-----------------------------------------
+SHA-256 Crypt ($5$)
+-----------------------------------------
+EXAMPLE:
+    $5$rounds=5000$saltsalt$hW2WYocCC/kKvFEi6bQRQ.O1Tpgs8kXYAWCRYjsMQT.
+
+IDENTIFICATION:
+    - Starts with $5$
+    - May include rounds parameter
+    - Format: $5$[rounds=N$]salt$hash
+
+HASHCAT MODE: -m 7400
+JOHN FORMAT:  --format=sha256crypt
+
+WHERE YOU'LL FIND IT:
+    - Some Linux distributions
+    - Transitional systems moving from MD5
+
+CRACK COMMAND:
+    hashcat -a 0 -m 7400 shadow.txt rockyou.txt
+
+-----------------------------------------
+SHA-512 Crypt ($6$)
+-----------------------------------------
+EXAMPLE:
+    $6$rounds=5000$saltsalt$Zq1gYHfGx7.8PqS7tUwIuV2iOxrJHp09SKI5OHTx
+    JxAHJAqX3X1bXYXHjKhFZwJUV4kkqKvhT0C0jYZlmZK1V.
+
+IDENTIFICATION:
+    - Starts with $6$
+    - May include rounds parameter
+    - Format: $6$[rounds=N$]salt$hash
+    - Hash portion is ~86 characters (base64)
+
+HASHCAT MODE: -m 1800
+JOHN FORMAT:  --format=sha512crypt
+
+WHERE YOU'LL FIND IT:
+    - Linux /etc/shadow (default on older distros)
+    - CentOS/RHEL 7-8, Ubuntu pre-22.04, Debian pre-11
+
+NOTE: Many modern distros (Debian 11+, Ubuntu 22.04+, Fedora 35+)
+now default to yescrypt ($y$) instead of SHA-512 Crypt.
+
+CRACK COMMAND:
+    hashcat -a 0 -m 1800 shadow.txt rockyou.txt
+
+WORKFLOW - Cracking Linux Passwords:
+    1. Get shadow file access (privilege escalation)
+    2. Extract hash: cat /etc/shadow | grep username
+    3. Save full hash line including $6$ prefix
+    4. Crack: hashcat -a 0 -m 1800 hash.txt rockyou.txt -r rules/best64.rule
+
+-----------------------------------------
+bcrypt ($2a$/$2b$/$2y$)
+-----------------------------------------
+EXAMPLE:
+    $2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW
+
+IDENTIFICATION:
+    - Starts with $2a$, $2b$, or $2y$
+    - Format: $2a$cost$salt+hash (22 char salt, 31 char hash)
+    - Cost factor (number after $2a$) indicates iterations
+    - Total length: 60 characters
+
+HASHCAT MODE: -m 3200
+JOHN FORMAT:  --format=bcrypt
+
+WHERE YOU'LL FIND IT:
+    - Modern web applications (Ruby, PHP, Node.js)
+    - Password managers
+    - Security-conscious applications
+    
+NOTE: bcrypt is SLOW to crack by design. Even with powerful GPUs,
+expect hundreds or low thousands of hashes/second.
+
+CRACK COMMAND:
+    hashcat -a 0 -m 3200 bcrypt.txt rockyou.txt
+    (Note: -O optimized kernels not supported for -m 3200)
+
+-----------------------------------------
+yescrypt ($y$)
+-----------------------------------------
+EXAMPLE:
+    $y$j9T$F5Jx5fExrKuPp53xLKQ..1$X3DX6M94c7o.9agCG9G317fhZg9SqC.5i5rd.RhAtQ7B
+
+IDENTIFICATION:
+    - Starts with $y$
+    - Format: $y$params$salt$hash
+    - Variable length
+
+HASHCAT MODE: Not yet supported (as of hashcat 6.2.6)
+JOHN FORMAT:  --format=crypt (auto-detected on supported systems)
+
+WHERE YOU'LL FIND IT:
+    - Modern Linux /etc/shadow (default on Debian 11+, Ubuntu 22.04+,
+      Fedora 35+, and other recent distributions)
+    - Replacement for SHA-512 Crypt ($6$)
+
+NOTE: yescrypt is a memory-hard KDF, resistant to GPU/ASIC attacks.
+Hashcat does not yet support it. Use John the Ripper on a system
+with glibc 2.36+ or libxcrypt for cracking.
+
+CRACK COMMAND:
+    john --wordlist=rockyou.txt --format=crypt shadow.txt
+
+========================================
+      ACTIVE DIRECTORY HASHES
+========================================
+
+-----------------------------------------
+Kerberos TGS-REP (Kerberoasting)
+-----------------------------------------
+EXAMPLE:
+    $krb5tgs$23$*user$DOMAIN$spn*$63386d22d359fe42230300d56852c9eb$
+    af43256bc7e194...[truncated]
+
+IDENTIFICATION:
+    - Starts with $krb5tgs$23$
+    - Contains username, domain, SPN
+    - Very long hash (thousands of characters)
+
+HASHCAT MODES:
+    -m 13100  ($krb5tgs$23$)  RC4-HMAC (most common, legacy)
+    -m 19600  ($krb5tgs$17$)  AES128-CTS-HMAC-SHA1-96
+    -m 19700  ($krb5tgs$18$)  AES256-CTS-HMAC-SHA1-96
+JOHN FORMAT:  --format=krb5tgs
+
+WHERE YOU'LL FIND IT:
+    - GetUserSPNs.py (Impacket) output
+    - Rubeus kerberoast output
+    - Active Directory attacks
+
+NOTE: Modern AD environments increasingly enforce AES over RC4.
+Check the etype in the hash prefix ($23$ = RC4, $17$ = AES128,
+$18$ = AES256). AES tickets are significantly slower to crack.
+
+CRACK COMMAND:
+    hashcat -a 0 -m 13100 tgs.txt rockyou.txt -O
+
+WORKFLOW - Kerberoasting Attack:
+    1. Find SPNs: GetUserSPNs.py domain/user:pass -dc-ip DC_IP
+    2. Request tickets: GetUserSPNs.py domain/user:pass -dc-ip DC_IP -request -outputfile tgs.txt
+    3. Crack: hashcat -a 0 -m 13100 tgs.txt rockyou.txt -r rules/best64.rule
+
+-----------------------------------------
+Kerberos AS-REP (AS-REP Roasting)
+-----------------------------------------
+EXAMPLE:
+    $krb5asrep$23$user@DOMAIN:1b3fca7e23bf5c8a...[truncated]
+
+IDENTIFICATION:
+    - Starts with $krb5asrep$23$
+    - Format: $krb5asrep$23$user@domain:hash
+    - Targets accounts with "Do not require Kerberos preauthentication"
+
+HASHCAT MODE: -m 18200
+JOHN FORMAT:  --format=krb5asrep
+
+WHERE YOU'LL FIND IT:
+    - GetNPUsers.py (Impacket) output
+    - Rubeus asreproast output
+
+CRACK COMMAND:
+    hashcat -a 0 -m 18200 asrep.txt rockyou.txt -O
+
+WORKFLOW - AS-REP Roasting Attack:
+    1. Find vulnerable accounts: GetNPUsers.py domain/ -usersfile users.txt -dc-ip DC_IP
+    2. Crack: hashcat -a 0 -m 18200 asrep.txt rockyou.txt
+
+========================================
+       APPLICATION HASHES
+========================================
+
+-----------------------------------------
+MySQL 4.1+ / MySQL5
+-----------------------------------------
+EXAMPLE:
+    *2470C0C06DEE42FD1618BB99005ADCA2EC9D1E19
+
+IDENTIFICATION:
+    - Starts with asterisk (*)
+    - 40 hexadecimal characters after the asterisk
+    - Total 41 characters including asterisk
+    - Double SHA-1 hash
+
+HASHCAT MODE: -m 300
+JOHN FORMAT:  --format=mysql-sha1
+
+WHERE YOU'LL FIND IT:
+    - MySQL user table: SELECT user, authentication_string FROM mysql.user;
+    - Database dumps
+    - Config file backups
+
+CRACK COMMAND:
+    hashcat -a 0 -m 300 mysql.txt rockyou.txt -O
+
+-----------------------------------------
+PostgreSQL MD5
+-----------------------------------------
+EXAMPLE:
+    md53175bce1d3201d16594cebf9d7eb3f9d
+
+IDENTIFICATION:
+    - Starts with "md5"
+    - Followed by 32 hex characters
+    - Hash of password+username
+
+HASHCAT MODE: -m 12 (requires hash in md5<hash>:<username> format)
+JOHN FORMAT:  --format=postgres
+
+WHERE YOU'LL FIND IT:
+    - pg_shadow table
+    - PostgreSQL user authentication (legacy md5 method)
+
+NOTE: PostgreSQL 14+ defaults to SCRAM-SHA-256 authentication.
+SCRAM hashes (stored as SCRAM-SHA-256$iterations:salt$StoredKey:ServerKey)
+are not directly crackable with standard hashcat/john modes.
+
+-----------------------------------------
+MSSQL (2005+)
+-----------------------------------------
+EXAMPLE (2005):
+    0x0100A4B5C6D7E8F9A0B1C2D3E4F5A6B7C8D9E0F1A2B3C4D5E6F7
+EXAMPLE (2012+):
+    0x0200A4B5C6D7[salt 8 hex]...[SHA-512 hash 128 hex]
+
+IDENTIFICATION:
+    - 2005: Starts with 0x0100, 54 characters total (4-byte salt + SHA-1)
+    - 2012+: Starts with 0x0200, 142 characters total (4-byte salt + SHA-512)
+    - Case-insensitive
+
+HASHCAT MODE: -m 131 (2005) or -m 1731 (2012+)
+JOHN FORMAT:  --format=mssql05 (2005) or --format=mssql12 (2012+)
+
+WHERE YOU'LL FIND IT:
+    - sys.sql_logins table
+    - MSSQL database dumps
+
+========================================
+        WEB/TOKEN HASHES
+========================================
+
+-----------------------------------------
+JWT (JSON Web Token)
+-----------------------------------------
+EXAMPLE:
+    eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6
+    IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c
+
+IDENTIFICATION:
+    - Three base64-encoded sections separated by dots (.)
+    - Format: header.payload.signature
+    - Header always starts with "eyJ" (base64 of '{"')
+    - Can decode header/payload to verify
+
+HASHCAT MODE: -m 16500 (covers HS256, HS384, HS512)
+JOHN FORMAT:  Use jwt2john.py to convert first, then auto-detected
+
+NOTE: Only HMAC-signed JWTs (HS256/HS384/HS512) can be secret-cracked.
+RSA/ECDSA-signed JWTs (RS256, ES256, etc.) cannot be cracked this way.
+
+WHERE YOU'LL FIND IT:
+    - Authorization headers (Bearer tokens)
+    - API authentication
+    - Session management
+
+CRACK COMMAND (for weak secrets):
+    hashcat -a 0 -m 16500 jwt.txt rockyou.txt
+
+WORKFLOW - JWT Secret Cracking:
+    1. Capture JWT from traffic/cookies
+    2. Save full token to file
+    3. Crack: hashcat -a 0 -m 16500 jwt.txt rockyou.txt
+    4. Forge new tokens with cracked secret using jwt.io or jwt_tool
+
+-----------------------------------------
+WordPress (Portable Hash)
+-----------------------------------------
+EXAMPLE:
+    $P$B4iqtKj5fOgZnpE7CXUJS6UyAoXS3j.
+
+IDENTIFICATION:
+    - Starts with $P$ or $H$
+    - Format: $P$[cost][salt][hash]
+    - 34 characters total
+
+HASHCAT MODE: -m 400
+JOHN FORMAT:  --format=phpass
+
+WHERE YOU'LL FIND IT:
+    - WordPress wp_users table
+    - phpBB databases
+    - Joomla installations
+
+CRACK COMMAND:
+    hashcat -a 0 -m 400 wordpress.txt rockyou.txt
+
+-----------------------------------------
+Argon2 ($argon2id$/$argon2i$/$argon2d$)
+-----------------------------------------
+EXAMPLE:
+    $argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+daw
+
+IDENTIFICATION:
+    - Starts with $argon2id$, $argon2i$, or $argon2d$
+    - Contains version (v=19), memory (m=), time (t=), parallelism (p=)
+    - Format: $argon2id$v=19$m=N,t=N,p=N$salt_b64$hash_b64
+
+HASHCAT MODE: Not yet supported (as of hashcat 6.2.6)
+JOHN FORMAT:  --format=argon2
+
+WHERE YOU'LL FIND IT:
+    - Modern web applications (recommended by OWASP)
+    - Password managers (e.g., Bitwarden, KeePassXC)
+    - Cryptographic applications
+    - Winner of the Password Hashing Competition (2015)
+
+NOTE: Argon2 is memory-hard and extremely resistant to GPU cracking.
+argon2id is the recommended variant. Hashcat does not yet support it.
+Use John the Ripper for cracking.
+
+CRACK COMMAND:
+    john --wordlist=rockyou.txt --format=argon2 hashes.txt
+
+========================================
+        WIRELESS HASHES
+========================================
+
+-----------------------------------------
+WPA/WPA2 PMKID + EAPOL
+-----------------------------------------
+EXAMPLE:
+    WPA*02*025c9a2d8baa8d324d2c68e2bff9b...
+
+IDENTIFICATION:
+    - Starts with WPA*
+    - Or older format: hashcat -m 2500 format
+    - Captured via aircrack-ng/hcxdumptool
+
+HASHCAT MODE: -m 22000 (modern) or -m 2500 (legacy)
+
+WHERE YOU'LL FIND IT:
+    - Wireless capture files (.cap, .pcapng)
+    - Converted with hcxpcapngtool
+
+CRACK COMMAND:
+    hashcat -a 0 -m 22000 wifi.22000 rockyou.txt
+
+WORKFLOW - WiFi Cracking:
+    1. Capture: hcxdumptool -i wlan0mon -o capture.pcapng
+    2. Convert: hcxpcapngtool -o hash.22000 capture.pcapng
+    3. Crack: hashcat -a 0 -m 22000 hash.22000 rockyou.txt
+    4. Try common patterns: hashcat -a 3 -m 22000 hash.22000 ?d?d?d?d?d?d?d?d
+
+========================================
+     QUICK IDENTIFICATION CHART
+========================================
+
+LENGTH-BASED IDENTIFICATION:
+    32 hex chars  = MD5 or NTLM (check context)
+    40 hex chars  = SHA-1 or MySQL5 (check for *)
+    64 hex chars  = SHA-256
+    128 hex chars = SHA-512
+
+PREFIX-BASED IDENTIFICATION:
+    $1$          = MD5 Crypt
+    $5$          = SHA-256 Crypt
+    $6$          = SHA-512 Crypt
+    $y$          = yescrypt (modern Linux default)
+    $2a$/$2b$/$2y$ = bcrypt
+    $P$/$H$      = WordPress/phpBB (phpass)
+    $argon2id$   = Argon2id (modern apps)
+    $krb5tgs$23$ = Kerberos TGS RC4 (Kerberoasting)
+    $krb5tgs$17/18$ = Kerberos TGS AES
+    $krb5asrep$  = Kerberos AS-REP
+    *[40 hex]    = MySQL5
+    0x0100       = MSSQL 2005
+    0x0200       = MSSQL 2012+
+    eyJ          = JWT (base64 header)
+
+FORMAT-BASED IDENTIFICATION:
+    user::domain:...  = NetNTLMv1 or NetNTLMv2
+    xxx.xxx.xxx       = JWT (three dot-separated parts)
+
+========================================
+     IDENTIFICATION WORKFLOW
+========================================
+
+STEP 1: Note the hash length and any prefixes
+STEP 2: Use automated tools for confirmation:
+    hashid 'hash_here'
+    haiti 'hash_here'
+    nth --text 'hash_here'
+
+STEP 3: Consider the source context:
+    - Windows system? Likely NTLM or NetNTLM
+    - Linux /etc/shadow? Check for $1$, $5$, $6$, $y$ (yescrypt)
+    - Web application? MD5, SHA, bcrypt, Argon2, or framework-specific
+    - Database dump? Check database type
+    - Network capture? NetNTLMv1/v2
+
+STEP 4: If unsure between similar types (MD5 vs NTLM):
+    - Try both hashcat modes
+    - Check if plaintext makes sense when cracked
+
+STEP 5: Select appropriate hashcat mode and crack:
+    hashcat -a 0 -m [MODE] hashes.txt wordlist.txt -O

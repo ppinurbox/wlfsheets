@@ -1,0 +1,985 @@
+========================================
+      WIRESHARK DISPLAY FILTERS
+   Analysis & Investigation Guide
+========================================
+
+========================================
+        FILTER SYNTAX BASICS
+========================================
+
+COMPARISON OPERATORS:
+    ==      Equal to
+    !=      Not equal to
+    >       Greater than
+    <       Less than
+    >=      Greater than or equal
+    <=      Less than or equal
+    contains    Contains string
+    matches     Regex match
+
+LOGICAL OPERATORS:
+    and, &&     Logical AND
+    or, ||      Logical OR
+    not, !      Logical NOT
+    ()          Grouping
+
+EXAMPLES:
+    ip.addr == 192.168.1.1 and tcp.port == 80
+    http or dns
+    !(arp or icmp)
+
+========================================
+        BASIC PROTOCOL FILTERS
+========================================
+
+-----------------------------------------
+PROTOCOL FILTERS
+-----------------------------------------
+HTTP traffic:
+    http
+
+DNS traffic:
+    dns
+
+HTTPS/TLS traffic:
+    tls
+    ssl
+
+FTP traffic:
+    ftp
+    ftp-data
+
+SMTP traffic:
+    smtp
+
+POP3 traffic:
+    pop
+
+IMAP traffic:
+    imap
+
+Telnet traffic:
+    telnet
+
+SSH traffic:
+    ssh
+
+SMB traffic:
+    smb
+    smb2
+
+DHCP traffic:
+    dhcp
+    bootp
+
+ARP traffic:
+    arp
+
+ICMP traffic:
+    icmp
+
+-----------------------------------------
+IP ADDRESS FILTERS
+-----------------------------------------
+Packets with specific IP (source or destination):
+    ip.addr == 192.168.1.100
+
+Packets FROM specific IP:
+    ip.src == 192.168.1.100
+
+Packets TO specific IP:
+    ip.dst == 192.168.1.100
+
+IP range (subnet):
+    ip.addr == 192.168.1.0/24
+
+Multiple IPs:
+    ip.addr == 192.168.1.1 or ip.addr == 192.168.1.2
+
+Exclude IP:
+    !(ip.addr == 192.168.1.1)
+
+-----------------------------------------
+PORT FILTERS
+-----------------------------------------
+TCP port (source or destination):
+    tcp.port == 80
+
+TCP source port:
+    tcp.srcport == 443
+
+TCP destination port:
+    tcp.dstport == 22
+
+UDP port:
+    udp.port == 53
+
+Port range:
+    tcp.port >= 1 and tcp.port <= 1024
+
+Multiple ports:
+    tcp.port == 80 or tcp.port == 443 or tcp.port == 8080
+
+-----------------------------------------
+MAC ADDRESS FILTERS
+-----------------------------------------
+Filter by MAC address:
+    eth.addr == aa:bb:cc:dd:ee:ff
+
+Source MAC:
+    eth.src == aa:bb:cc:dd:ee:ff
+
+Destination MAC:
+    eth.dst == aa:bb:cc:dd:ee:ff
+
+Broadcast:
+    eth.dst == ff:ff:ff:ff:ff:ff
+
+-----------------------------------------
+TCP FLAGS
+-----------------------------------------
+SYN packets (connection requests):
+    tcp.flags.syn == 1
+
+SYN-ACK packets (connection responses):
+    tcp.flags.syn == 1 and tcp.flags.ack == 1
+
+RST packets (connection resets):
+    tcp.flags.rst == 1
+
+FIN packets (connection termination):
+    tcp.flags.fin == 1
+
+PUSH packets (data transfer):
+    tcp.flags.push == 1
+
+-----------------------------------------
+FOLLOW STREAMS
+-----------------------------------------
+Follow specific TCP stream:
+    tcp.stream eq 5
+
+Follow specific UDP stream:
+    udp.stream eq 3
+
+Follow specific HTTP stream:
+    http.request or http.response
+
+-----------------------------------------
+REDUCE NOISE
+-----------------------------------------
+Hide common noisy protocols:
+    !(arp or dns or icmp)
+
+Hide broadcast/multicast:
+    !(eth.dst == ff:ff:ff:ff:ff:ff) and !(ip.dst == 255.255.255.255)
+
+Focus on specific conversation:
+    ip.addr == 192.168.1.100 and ip.addr == 10.0.0.50
+
+========================================
+   WORKFLOW 1: PASSWORD HUNTING
+========================================
+
+-----------------------------------------
+1.1 CLEARTEXT AUTHENTICATION PROTOCOLS
+-----------------------------------------
+These protocols send credentials in cleartext:
+
+FTP CREDENTIALS:
+    ftp.request.command == "USER" or ftp.request.command == "PASS"
+    
+    Right-click > Follow > TCP Stream to see username/password
+
+TELNET SESSIONS:
+    telnet
+    
+    Follow TCP stream - credentials visible character by character
+
+HTTP BASIC AUTHENTICATION:
+    http.authorization
+    
+    Base64 encoded - decode with: echo "base64string" | base64 -d
+
+HTTP FORM LOGINS (POST):
+    http.request.method == "POST"
+    
+    Look in packet details under "HTML Form URL Encoded"
+
+POP3 CREDENTIALS:
+    pop.request.command == "USER" or pop.request.command == "PASS"
+
+IMAP CREDENTIALS:
+    imap.request contains "LOGIN"
+
+SMTP AUTHENTICATION:
+    smtp.req.command == "AUTH"
+
+-----------------------------------------
+1.2 SEARCH FOR PASSWORD STRINGS
+-----------------------------------------
+Search TCP payloads for password-related terms:
+
+    tcp contains "password"
+    tcp contains "passwd"
+    tcp contains "pwd"
+    tcp contains "pass="
+    tcp contains "password="
+    tcp contains "login"
+    tcp contains "credential"
+    tcp contains "secret"
+
+Search HTTP specifically:
+    http contains "password"
+    http contains "passwd"
+    http contains "login"
+
+Search for username fields:
+    tcp contains "username"
+    tcp contains "user="
+    tcp contains "uname"
+    tcp contains "email"
+
+Combined credential search:
+    tcp contains "password" or tcp contains "passwd" or tcp contains "login"
+
+-----------------------------------------
+1.3 HTTP POST DATA ANALYSIS
+-----------------------------------------
+Find all POST requests:
+    http.request.method == "POST"
+
+Find login forms specifically:
+    http.request.method == "POST" and (http.request.uri contains "login" or http.request.uri contains "auth" or http.request.uri contains "signin")
+
+Find POST to specific content types:
+    http.request.method == "POST" and http.content_type contains "form"
+
+WORKFLOW:
+    1. Apply filter: http.request.method == "POST"
+    2. Select packet
+    3. Expand "HTML Form URL Encoded" in packet details
+    4. Look for username/password fields
+    5. Right-click > Follow > HTTP Stream for full context
+
+-----------------------------------------
+1.4 NTLM/WINDOWS AUTHENTICATION
+-----------------------------------------
+Find NTLM authentication attempts:
+    ntlmssp
+
+NTLM challenges and responses:
+    ntlmssp.messagetype == 0x00000001    (Negotiate)
+    ntlmssp.messagetype == 0x00000002    (Challenge)
+    ntlmssp.messagetype == 0x00000003    (Auth/Response)
+
+SMB authentication:
+    smb2.cmd == 1    (Session Setup)
+
+Extract NTLMv2 hashes (hashcat mode 5600):
+    1. Filter: ntlmssp.messagetype == 0x00000003
+    2. Expand NTLM fields in packet details
+    3. From Type 2 message: copy ServerChallenge (8 bytes / 16 hex chars)
+    4. From Type 3 message: copy NTProofStr (first 16 bytes of NTResponse)
+       and the remaining NTResponse bytes (ClientBlob)
+    5. Format: username::domain:ServerChallenge:NTProofStr:ClientBlob
+
+-----------------------------------------
+1.5 KERBEROS AUTHENTICATION
+-----------------------------------------
+All Kerberos traffic:
+    kerberos
+
+AS-REQ (initial authentication):
+    kerberos.msg_type == 10
+
+AS-REP (response with TGT):
+    kerberos.msg_type == 11
+
+TGS-REQ (service ticket request):
+    kerberos.msg_type == 12
+
+TGS-REP (service ticket - Kerberoastable):
+    kerberos.msg_type == 13
+
+WORKFLOW - Extract Kerberoastable Hashes:
+    1. Filter: kerberos.msg_type == 13
+    2. Expand Kerberos > tgs-rep > ticket > enc-part
+    3. Copy cipher data and note the etype value
+    4. Format for hashcat:
+       - etype 23 (RC4):   mode 13100
+       - etype 17 (AES128): mode 19600
+       - etype 18 (AES256): mode 19700
+
+-----------------------------------------
+1.6 DATABASE CREDENTIALS
+-----------------------------------------
+MySQL login attempts (username in handshake):
+    mysql.user
+
+MySQL full auth traffic:
+    mysql
+
+PostgreSQL authentication:
+    pgsql
+
+MSSQL/TDS authentication:
+    tds
+
+-----------------------------------------
+1.7 COMPLETE PASSWORD HUNTING WORKFLOW
+-----------------------------------------
+STEP 1: Filter for authentication protocols
+    ftp or telnet or pop or imap or smtp or http.authorization or ntlmssp
+
+STEP 2: Search for credential strings
+    tcp contains "password" or tcp contains "passwd" or tcp contains "user"
+
+STEP 3: Analyze HTTP POST requests
+    http.request.method == "POST"
+
+STEP 4: Look for NTLM exchanges
+    ntlmssp
+
+STEP 5: Export HTTP objects
+    File > Export Objects > HTTP
+    Look for login pages, form submissions
+
+STEP 6: Follow suspicious streams
+    Right-click packet > Follow > TCP Stream
+
+========================================
+   WORKFLOW 2: ATTACKER DETECTION
+========================================
+
+-----------------------------------------
+2.1 PORT SCANNING DETECTION
+-----------------------------------------
+SYN SCAN (most common):
+    tcp.flags.syn == 1 and tcp.flags.ack == 0
+
+SYN scan with RST responses (closed ports):
+    (tcp.flags.syn == 1 and tcp.flags.ack == 0) or tcp.flags.rst == 1
+
+    NOTE: Best combined with an IP filter to reduce noise:
+    ip.addr == SUSPECT_IP and ((tcp.flags.syn == 1 and tcp.flags.ack == 0) or tcp.flags.rst == 1)
+
+High volume of SYN from single source:
+    tcp.flags.syn == 1 and ip.src == SUSPECT_IP
+
+NULL scan (no flags):
+    tcp.flags == 0x000
+
+FIN scan:
+    tcp.flags.fin == 1 and tcp.flags.ack == 0
+
+XMAS scan (FIN+PSH+URG):
+    tcp.flags.fin == 1 and tcp.flags.push == 1 and tcp.flags.urg == 1
+
+UDP scan:
+    icmp.type == 3 and icmp.code == 3    (Port unreachable responses)
+
+WORKFLOW - Identify Scanner:
+    1. Filter: tcp.flags.syn == 1 and tcp.flags.ack == 0
+    2. Statistics > Endpoints > TCP tab
+    3. Sort by packet count
+    4. High packet counts to many ports = scanner
+    5. Statistics > Conversations to see scan pattern
+
+-----------------------------------------
+2.2 BRUTE FORCE DETECTION
+-----------------------------------------
+Multiple failed SSH attempts:
+    ssh and tcp.flags.rst == 1
+
+Multiple FTP login attempts:
+    ftp.request.command == "USER" or ftp.request.command == "PASS"
+
+Multiple HTTP POST to login:
+    http.request.method == "POST" and http.request.uri contains "login"
+
+HTTP 401 responses (auth failures):
+    http.response.code == 401
+
+HTTP 403 responses (forbidden):
+    http.response.code == 403
+
+SMB authentication failures:
+    smb2.nt_status == 0xc000006d    (STATUS_LOGON_FAILURE)
+
+WORKFLOW - Brute Force Investigation:
+    1. Filter for auth protocol + failures
+    2. Statistics > Conversations > TCP
+    3. Look for many connections from same source
+    4. Statistics > IO Graph to see attack timeline
+
+-----------------------------------------
+2.3 ARP ATTACKS (MAN-IN-THE-MIDDLE)
+-----------------------------------------
+All ARP traffic:
+    arp
+
+ARP requests:
+    arp.opcode == 1
+
+ARP replies:
+    arp.opcode == 2
+
+Gratuitous ARP (potential spoofing):
+    arp.isgratuitous == 1
+
+Duplicate IP detection:
+    arp.duplicate-address-detected
+
+WORKFLOW - ARP Spoofing Detection:
+    1. Filter: arp
+    2. Look for multiple MAC addresses claiming same IP
+    3. Edit > Preferences > Protocols > ARP > Enable "Detect ARP request storms"
+    4. Analyze > Expert Information for ARP anomalies
+
+-----------------------------------------
+2.4 DNS ATTACKS
+-----------------------------------------
+DNS queries:
+    dns.flags.response == 0
+
+DNS responses:
+    dns.flags.response == 1
+
+DNS zone transfer attempts:
+    dns.qry.type == 252
+
+Large DNS responses (amplification/exfiltration):
+    dns and udp.length > 512
+
+DNS tunneling indicators:
+    dns.qry.name.len > 50
+
+Unusual TXT record queries:
+    dns.qry.type == 16
+
+DNS to non-standard port (tunneling):
+    dns and !(udp.port == 53)
+
+WORKFLOW - DNS Tunneling Detection:
+    1. Filter: dns.qry.name.len > 30
+    2. Look for long subdomain names (encoded data)
+    3. Statistics > DNS to see query patterns
+    4. High volume to single domain = suspicious
+
+-----------------------------------------
+2.5 MALWARE/C2 COMMUNICATION
+-----------------------------------------
+Beaconing patterns (regular intervals):
+    1. Statistics > IO Graph
+    2. Look for regular spikes at intervals
+    3. Filter by suspicious IP
+
+HTTP with unusual User-Agent:
+    http.user_agent contains "curl" or http.user_agent contains "wget" or http.user_agent contains "python"
+
+HTTP to IP address (no domain):
+    http.host matches "^[0-9]"
+
+HTTPS to unusual ports:
+    tls and !(tcp.port == 443)
+
+Connections to known bad ports:
+    tcp.port == 4444 or tcp.port == 5555 or tcp.port == 6666 or tcp.port == 1337
+
+IRC traffic (botnet C2):
+    irc
+
+Long DNS TXT responses (C2 commands):
+    dns.txt
+
+Encoded/obfuscated HTTP:
+    http.content_type contains "octet-stream"
+
+-----------------------------------------
+2.6 LATERAL MOVEMENT
+-----------------------------------------
+SMB file access:
+    smb2.cmd == 5    (Create/Open file)
+
+SMB admin shares (tree connect):
+    smb2.tree contains "ADMIN$" or smb2.tree contains "C$" or smb2.tree contains "IPC$"
+
+PSExec indicators:
+    smb2.filename contains "PSEXESVC"
+
+WMI over DCOM:
+    tcp.port == 135
+
+WinRM:
+    tcp.port == 5985 or tcp.port == 5986
+
+RDP connections:
+    tcp.port == 3389
+
+SSH connections:
+    tcp.port == 22
+
+-----------------------------------------
+2.7 DATA EXFILTRATION
+-----------------------------------------
+Large outbound transfers:
+    ip.src == INTERNAL_RANGE and tcp.len > 1000
+
+FTP uploads:
+    ftp-data and ip.src == INTERNAL_IP
+
+HTTP POST with large body:
+    http.request.method == "POST" and http.content_length > 10000
+
+HTTPS large transfers:
+    tls and ip.src == INTERNAL_IP and tcp.len > 1000
+
+DNS exfiltration (large queries):
+    dns.qry.name.len > 50 and dns.flags.response == 0
+
+ICMP tunneling (large ICMP):
+    icmp and data.len > 64
+
+-----------------------------------------
+2.8 COMPLETE ATTACKER DETECTION WORKFLOW
+-----------------------------------------
+STEP 1: Get overview
+    Statistics > Endpoints (look for unusual IPs)
+    Statistics > Conversations (high volume pairs)
+    Statistics > Protocol Hierarchy
+
+STEP 2: Check for scanning
+    tcp.flags.syn == 1 and tcp.flags.ack == 0
+
+STEP 3: Check for brute force
+    Look for repeated auth failures to same target
+
+STEP 4: Check for ARP spoofing
+    arp and analyze for duplicate MACs
+
+STEP 5: Check for C2 beaconing
+    Statistics > IO Graph for regular patterns
+
+STEP 6: Check for lateral movement
+    smb2 or tcp.port == 3389 or tcp.port == 5985
+
+STEP 7: Check for exfiltration
+    Large outbound transfers, DNS tunneling
+
+========================================
+   WORKFLOW 3: SENSITIVE DATA EXTRACTION
+========================================
+
+-----------------------------------------
+3.1 CREDIT CARD PATTERNS
+-----------------------------------------
+Search for card number keywords:
+    tcp contains "card"
+    tcp contains "credit"
+    tcp contains "cardnumber"
+    tcp contains "cc_number"
+
+    NOTE: Single-character filters like 'frame contains "4"' match
+    nearly every packet and are not useful. Use keyword searches or
+    export-and-grep for reliable results.
+    
+Recommended approach - Export and grep:
+    1. File > Export Packet Dissections > As Plain Text
+    2. grep -E '\b[0-9]{4}[- ]?[0-9]{4}[- ]?[0-9]{4}[- ]?[0-9]{4}\b' export.txt
+    3. Verify matches against Luhn algorithm to reduce false positives
+
+-----------------------------------------
+3.2 EMAIL ADDRESSES
+-----------------------------------------
+Search for email patterns:
+    tcp contains "@"
+    tcp contains ".com"
+    http contains "@"
+    smtp contains "@"
+
+In email protocols:
+    smtp.req.parameter contains "@"
+    pop contains "@"
+    imap contains "@"
+
+-----------------------------------------
+3.3 SOCIAL SECURITY / ID NUMBERS
+-----------------------------------------
+Search for SSN patterns:
+    tcp contains "-" and tcp.len > 50
+    
+Export and use regex:
+    grep -E '\b[0-9]{3}-[0-9]{2}-[0-9]{4}\b' export.txt
+
+-----------------------------------------
+3.4 API KEYS AND TOKENS
+-----------------------------------------
+Search for common patterns:
+    tcp contains "api_key"
+    tcp contains "apikey"
+    tcp contains "api-key"
+    tcp contains "access_token"
+    tcp contains "bearer"
+    tcp contains "authorization"
+    http.authorization
+
+AWS keys:
+    tcp contains "AKIA"    (AWS Access Key prefix)
+    tcp contains "aws_secret"
+
+JWT tokens:
+    tcp contains "eyJ"    (Base64 JWT header prefix)
+    http contains "eyJ"
+
+-----------------------------------------
+3.5 PRIVATE KEYS AND CERTIFICATES
+-----------------------------------------
+PEM private keys:
+    tcp contains "PRIVATE KEY"
+    tcp contains "BEGIN RSA"
+    tcp contains "BEGIN EC"
+
+Certificates:
+    tcp contains "BEGIN CERT"
+    x509
+
+-----------------------------------------
+3.6 CONFIGURATION AND SECRETS
+-----------------------------------------
+Configuration files:
+    tcp contains "password="
+    tcp contains "passwd="
+    tcp contains "secret="
+    tcp contains "database="
+    tcp contains "connection"
+    tcp contains "jdbc:"
+    tcp contains "mongodb://"
+    tcp contains "mysql://"
+
+Environment variables:
+    tcp contains "DB_PASSWORD"
+    tcp contains "API_SECRET"
+    tcp contains "SECRET_KEY"
+
+-----------------------------------------
+3.7 COMPLETE SENSITIVE DATA WORKFLOW
+-----------------------------------------
+STEP 1: Export HTTP objects
+    File > Export Objects > HTTP
+    Check downloaded files for sensitive data
+
+STEP 2: Search for keywords
+    tcp contains "password" or tcp contains "secret" or tcp contains "key"
+
+STEP 3: Analyze POST requests
+    http.request.method == "POST"
+    Check form data for credentials
+
+STEP 4: Check unencrypted protocols
+    ftp or telnet or http (not https)
+
+STEP 5: Export and use external tools
+    File > Export Packet Dissections > As Plain Text
+    Use grep/regex for pattern matching
+
+STEP 6: Search for file transfers
+    ftp-data or smb2.cmd == 5
+
+========================================
+   WORKFLOW 4: CLEARTEXT & IMAGES
+========================================
+
+-----------------------------------------
+4.1 IDENTIFY ALL CLEARTEXT PROTOCOLS
+-----------------------------------------
+HTTP (unencrypted web):
+    http
+
+FTP (unencrypted file transfer):
+    ftp or ftp-data
+
+Telnet (unencrypted shell):
+    telnet
+
+SMTP (unencrypted email sending):
+    smtp and !(tcp.port == 465) and !(tcp.port == 587)
+
+POP3 (unencrypted email):
+    pop and tcp.port == 110
+
+IMAP (unencrypted email):
+    imap and tcp.port == 143
+
+DNS (unencrypted queries):
+    dns
+
+LDAP (unencrypted directory):
+    ldap and tcp.port == 389
+
+SNMP (unencrypted management):
+    snmp
+
+Syslog (unencrypted logs):
+    syslog
+
+COMBINED CLEARTEXT FILTER:
+    http or ftp or telnet or (smtp and tcp.port == 25) or (pop and tcp.port == 110) or (imap and tcp.port == 143)
+
+-----------------------------------------
+4.2 EXTRACT HTTP OBJECTS (FILES/IMAGES)
+-----------------------------------------
+WORKFLOW - Export All HTTP Files:
+    1. File > Export Objects > HTTP
+    2. Dialog shows all transferred files
+    3. "Save All" to extract everything
+    4. Includes: HTML, images, JS, CSS, downloads
+
+FILTER BY CONTENT TYPE:
+
+Images only:
+    http.content_type contains "image"
+    http.content_type == "image/jpeg"
+    http.content_type == "image/png"
+    http.content_type == "image/gif"
+
+Videos:
+    http.content_type contains "video"
+
+PDFs:
+    http.content_type == "application/pdf"
+
+Documents:
+    http.content_type contains "document"
+    http.content_type contains "msword"
+    http.content_type contains "spreadsheet"
+
+Archives:
+    http.content_type contains "zip"
+    http.content_type contains "rar"
+    http.content_type contains "tar"
+
+Executables:
+    http.content_type contains "executable"
+    http.content_type contains "octet-stream"
+
+-----------------------------------------
+4.3 EXTRACT SMB/CIFS FILES
+-----------------------------------------
+WORKFLOW - Export SMB Files:
+    1. File > Export Objects > SMB
+    2. Shows all files transferred via SMB
+    3. Save files of interest
+
+Filter SMB file transfers:
+    smb2.cmd == 8    (Read)
+    smb2.cmd == 9    (Write)
+
+-----------------------------------------
+4.4 EXTRACT FTP FILES
+-----------------------------------------
+FTP data transfers:
+    ftp-data
+
+WORKFLOW - Reassemble FTP Files:
+    1. Filter: ftp-data
+    2. Right-click > Follow > TCP Stream
+    3. Show data as: Raw
+    4. Save as... (with correct file extension)
+
+Alternative:
+    File > Export Objects > FTP-DATA (if available in your version)
+
+-----------------------------------------
+4.5 EXTRACT TFTP FILES
+-----------------------------------------
+WORKFLOW - Export TFTP:
+    1. File > Export Objects > TFTP
+    2. Save transferred files
+
+-----------------------------------------
+4.6 EXTRACT EMAIL ATTACHMENTS
+-----------------------------------------
+WORKFLOW:
+    1. Filter: smtp or pop or imap
+    2. Right-click > Follow > TCP Stream
+    3. Look for MIME boundaries
+    4. Base64 encoded attachments visible
+    5. Copy base64 content
+    6. Decode: base64 -d encoded.txt > attachment.file
+
+IMAP with attachments:
+    imap and tcp.len > 1000
+
+-----------------------------------------
+4.7 EXTRACT FROM DNS (TUNNELING)
+-----------------------------------------
+Large DNS responses:
+    dns.flags.response == 1 and udp.length > 200
+
+TXT records (often used for data):
+    dns.qry.type == 16
+
+WORKFLOW:
+    1. Filter: dns.txt
+    2. Export packet details
+    3. Decode base64/hex in TXT records
+
+-----------------------------------------
+4.8 MANUAL IMAGE CARVING
+-----------------------------------------
+Find packets containing image headers:
+
+JPEG (FFD8 header):
+    frame contains ff:d8:ff
+
+PNG (89504E47 header):
+    frame contains 89:50:4e:47
+
+GIF (GIF89a header):
+    frame contains "GIF89"
+
+PDF header:
+    frame contains "%PDF"
+
+ZIP header:
+    frame contains "PK"
+
+WORKFLOW - Manual File Carving:
+    1. Apply header filter (e.g., frame contains ff:d8:ff)
+    2. Follow TCP stream
+    3. Show as: Raw
+    4. Save as file with correct extension
+    5. May need to clean header/footer
+
+-----------------------------------------
+4.9 BULK EXTRACTION WITH TOOLS
+-----------------------------------------
+TSHARK EXTRACTION:
+    # Export all HTTP objects
+    tshark -r capture.pcap --export-objects http,./output_folder
+
+    # Extract specific file types
+    tshark -r capture.pcap -Y "http.content_type contains image" --export-objects http,./images
+
+NETWORKMINER (Windows):
+    1. Open capture file
+    2. Automatically extracts:
+       - Images
+       - Files
+       - Credentials
+       - Sessions
+
+FOREMOST/BINWALK (Linux):
+    # Carve files from raw capture
+    foremost -i capture.pcap -o output_folder
+    binwalk --dd='.*' capture.pcap
+
+-----------------------------------------
+4.10 COMPLETE CLEARTEXT/IMAGE WORKFLOW
+-----------------------------------------
+STEP 1: Identify cleartext protocols
+    http or ftp or telnet or smtp or pop or imap
+
+STEP 2: Export HTTP objects
+    File > Export Objects > HTTP > Save All
+
+STEP 3: Export SMB files
+    File > Export Objects > SMB
+
+STEP 4: Check FTP transfers
+    Filter: ftp-data
+    Follow streams and save raw data
+
+STEP 5: Look for specific file types
+    http.content_type contains "image"
+    frame contains ff:d8:ff (JPEG)
+
+STEP 6: Extract email attachments
+    Follow SMTP/POP/IMAP streams
+    Decode base64 content
+
+STEP 7: Use external tools
+    NetworkMiner, foremost, binwalk for automated extraction
+
+========================================
+       ANALYSIS STATISTICS
+========================================
+
+USEFUL STATISTICS MENUS:
+
+Protocol Hierarchy:
+    Statistics > Protocol Hierarchy
+    Shows breakdown of all protocols
+
+Conversations:
+    Statistics > Conversations
+    TCP/UDP/IP conversations between hosts
+
+Endpoints:
+    Statistics > Endpoints
+    All unique addresses seen
+
+IO Graph:
+    Statistics > IO Graph
+    Timeline of traffic volume
+
+DNS:
+    Statistics > DNS
+    Query/response statistics
+
+HTTP:
+    Statistics > HTTP > Requests
+    Statistics > HTTP > Packet Counter
+
+Flow Graph:
+    Statistics > Flow Graph
+    Visual timeline of connections
+
+========================================
+       QUICK REFERENCE
+========================================
+
+PASSWORD HUNTING:
+    ftp.request.command == "USER" or ftp.request.command == "PASS"
+    http.request.method == "POST"
+    tcp contains "password"
+    http.authorization
+    ntlmssp
+
+ATTACKER DETECTION:
+    tcp.flags.syn == 1 and tcp.flags.ack == 0    (Port scan)
+    arp.isgratuitous == 1                         (ARP spoof)
+    dns.qry.name.len > 50                        (DNS tunnel)
+    http.user_agent contains "curl"              (Suspicious UA)
+
+CLEARTEXT PROTOCOLS:
+    http or ftp or telnet or pop or imap or smtp
+
+IMAGE EXTRACTION:
+    http.content_type contains "image"
+    frame contains ff:d8:ff                      (JPEG)
+    File > Export Objects > HTTP
+
+SENSITIVE DATA:
+    tcp contains "password"
+    tcp contains "api_key"
+    tcp contains "PRIVATE KEY"
+    tcp contains "AKIA"
+
+========================================
+        RESOURCES
+========================================
+
+Wireshark Display Filter Reference:
+    https://www.wireshark.org/docs/dfref/
+
+Wireshark Wiki:
+    https://wiki.wireshark.org/
+
+Sample Captures:
+    https://wiki.wireshark.org/SampleCaptures
+
+Malware Traffic Analysis:
+    https://www.malware-traffic-analysis.net/
+    
